@@ -834,8 +834,8 @@ function HistoryPanel({
           className="bg-white text-sm font-medium px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[240px]"
         >
           <option value="">Selecciona operario…</option>
-          {workers.map(w => (
-            <option key={w.id} value={w.id}>{w.name} · {w.dni}</option>
+          {[...workers].sort((a, b) => String(a.name).localeCompare(String(b.name))).map(w => (
+            <option key={w.id} value={w.id}>{w.name} · {w.dni}{w.code ? ` (${w.code})` : ''}</option>
           ))}
         </select>
         <input
