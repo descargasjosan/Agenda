@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import {
   Activity, CalendarDays, FileDown, LogOut, RefreshCw, Plus, Pencil, Ban,
-  AlertCircle, AlertTriangle, Loader2, Lock, Mail, ArrowRight, Clock, ShieldCheck, Settings, MapPin, Bell, BellOff, ChevronRight, X, CheckCircle2
+  AlertCircle, AlertTriangle, Loader2, Lock, Mail, ArrowRight, Clock, ShieldCheck, Settings, MapPin, Bell, BellOff, ChevronLeft, ChevronRight, X, CheckCircle2
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 
@@ -488,12 +488,28 @@ function OverviewPanel({ workers, loading, onRefresh, onOpenHistory, graceMin, n
       {/* Filtros (anclados arriba al hacer scroll) */}
       <div className="sticky top-0 z-30 -mx-6 -mt-6 px-6 h-16 mb-4 bg-slate-50 flex items-center gap-4 overflow-x-auto">
         <div className="flex items-center gap-2">
-          <input
-            type="date"
-            value={date}
-            onChange={e => e.target.value && onDateChange(e.target.value)}
-            className="p-2.5 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-          />
+          <div className="flex items-center border border-slate-200 rounded-xl bg-white overflow-hidden focus-within:ring-2 focus-within:ring-blue-500">
+            <button
+              onClick={() => { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() - 1); onDateChange(madridDateStrLocal(d)); }}
+              title="Día anterior"
+              className="shrink-0 w-8 self-stretch flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-slate-50 transition-colors border-r border-slate-100"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <input
+              type="date"
+              value={date}
+              onChange={e => e.target.value && onDateChange(e.target.value)}
+              className="p-2.5 text-xs font-bold focus:outline-none bg-white"
+            />
+            <button
+              onClick={() => { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() + 1); onDateChange(madridDateStrLocal(d)); }}
+              title="Día siguiente"
+              className="shrink-0 w-8 self-stretch flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-slate-50 transition-colors border-l border-slate-100"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
           {!isToday && (
             <button
               onClick={() => onDateChange(madridDateStrLocal())}
