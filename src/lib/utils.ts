@@ -453,10 +453,44 @@ export const addOrUpdateStatusRecord = (
   // Ordenar registros por fecha de inicio
   updatedRecords.sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
 
+  // Unir registros contiguos del mismo estado en una sola linea
+  // (evita fragmentos mensuales en bajas largas que cruzan meses)
+  updatedRecords = mergeContiguousStatusRecords(updatedRecords);
+
   return {
     ...worker,
     statusRecords: updatedRecords
   };
+};
+
+// Une registros del mismo estado que se solapan o son contiguos en el tiempo.
+// Dos registros son contiguos si el siguiente empieza como maximo el dia
+// despues de que termine el anterior (endDate null = indefinido).
+export const mergeContiguousStatusRecords = (records: WorkerStatusRecord[] = []): WorkerStatusRecord[] => {
+  const dayMs = 86400000;
+  const maxTime = new Date('9999-12-31T00:00:00').getTime();
+  const sorted = [...records].sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''));
+  const result: WorkerStatusRecord[] = [];
+
+  for (const r of sorted) {
+    const last = result[result.length - 1];
+    const rStart = new Date((r.startDate || '') + 'T00:00:00').getTime();
+    const lastEnd = last?.endDate ? new Date(last.endDate + 'T00:00:00').getTime() : (last ? maxTime : 0);
+
+    if (last && last.status === r.status && rStart <= lastEnd + dayMs) {
+      // Solapan o se tocan: fusionar en el registro anterior
+      const rEnd = r.endDate ? new Date(r.endDate + 'T00:00:00').getTime() : maxTime;
+      const mergedEnd = Math.max(lastEnd, rEnd);
+      last.endDate = mergedEnd >= maxTime ? null : toLocalISODate(new Date(mergedEnd));
+      last.totalDays = last.endDate
+        ? calculateDaysBetween(last.startDate, last.endDate)
+        : calculateDaysBetween(last.startDate, '9999-12-31');
+    } else {
+      result.push({ ...r });
+    }
+  }
+
+  return result;
 };
 
 // Función para eliminar un registro de estado

@@ -12,7 +12,7 @@ import StatisticsPanel from './components/StatisticsPanel';
 import CompactPlanningView from './components/CompactPlanningView';
 import FleetManager from './components/FleetManager';
 import { PlanningState, Worker, Client, Job, Holiday, Vehicle, FuelRecord, DailyNote, MedicalCourse, Course, StandardTask, VehicleAssignment, ContractType, WorkerStatus, WorkerStatusRecord, ViewType, JobType, NoteType, WorkerControlData, WorkerControl, WorkerDocument, TerminationReason, TerminationNotificationStatus } from './lib/types';
-import { formatDateDMY, isHoliday, isWorkingDay, getPreviousWorkingDay, toLocalISODate, getWorkerDisplayName, getCurrentWorkerStatus, getCurrentWorkerStatusForDate, getNextStatusChange, addOrUpdateStatusRecord, removeStatusRecord, validateAssignment, getWorkerSSFormat } from './lib/utils';
+import { formatDateDMY, isHoliday, isWorkingDay, getPreviousWorkingDay, toLocalISODate, getWorkerDisplayName, getCurrentWorkerStatus, getCurrentWorkerStatusForDate, getNextStatusChange, addOrUpdateStatusRecord, removeStatusRecord, mergeContiguousStatusRecords, validateAssignment, getWorkerSSFormat } from './lib/utils';
 import { WORKER_ROLES, GENERAL_NOTE_WORKER_ID } from './lib/constants';
 
 // Funciones para Supabase (Opción B - JSONB) - ELIMINADAS
@@ -5099,7 +5099,13 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                         </td>
                         <td className="px-6 py-3 text-right">
                            <button onClick={() => {
-                                                    setEditingWorker(worker);
+                                                    // Fusionar registros contiguos del mismo estado (bajas largas partidas por mes)
+                                                    const merged = mergeContiguousStatusRecords(worker.statusRecords || []);
+                                                    const w = merged.length !== (worker.statusRecords || []).length
+                                                       ? { ...worker, statusRecords: merged }
+                                                       : worker;
+                                                    if (w !== worker) persistWorker(w);
+                                                    setEditingWorker(w);
                            }} className="p-2 hover:bg-blue-50 text-slate-400 hover:text-blue-600 rounded-xl transition-colors">
                               <Edit2 className="w-4 h-4" />
                            </button>
