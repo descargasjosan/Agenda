@@ -378,6 +378,31 @@ const isAdvancePaid = (workerId: string): boolean => {
    return advanceControl?.value === 'ADV-PAID';
 };
 
+// Quita al operario de las tareas de un rango de fechas: limpia
+// assignedWorkerIds, grupos de refuerzo y workerTimes. Devuelve nº de tareas.
+const unassignWorkerFromJobsInRange = async (workerId: string, startDate: string, endDate: string) => {
+   let updatedJobs = 0;
+   for (const job of planning.jobs) {
+      if (job.isCancelled || job.date < startDate || job.date > endDate) continue;
+      if (!job.assignedWorkerIds.includes(workerId)) continue;
+      const workerTimes = { ...job.workerTimes };
+      delete workerTimes[workerId];
+      const reinforcementGroups = (job.reinforcementGroups || [])
+         .map(g => ({ ...g, workerIds: g.workerIds.filter(id => id !== workerId) }))
+         .filter(g => g.workerIds.length > 0);
+      const updatedJob = {
+         ...job,
+         assignedWorkerIds: job.assignedWorkerIds.filter(id => id !== workerId),
+         workerTimes,
+         reinforcementGroups
+      };
+      setPlanning(prev => ({ ...prev, jobs: prev.jobs.map(j => j.id === job.id ? updatedJob : j) }));
+      await persistJob(updatedJob);
+      updatedJobs++;
+   }
+   return updatedJobs;
+};
+
 // Función para actualizar valor de celda
 const updateCellValue = async (workerId: string, day: number, value: string) => {
    // Validar si el día es festivo o fin de semana
@@ -642,39 +667,11 @@ const syncToStatusRecords = useCallback(async (workerId: string, day: number, va
          await persistWorker(finalWorker);
 
          // Si es F, R, D, N, eliminar de tareas de todos los días afectados por el estado
+         // (incluidos grupos de refuerzo y workerTimes)
          if (['F', 'R', 'D', 'N'].includes(originalValue)) {
             let updatedJobs = 0;
-            
-            // Eliminar de tareas de todos los días en el rango
             for (const range of ranges) {
-               const start = new Date(range.start);
-               const end = new Date(range.end);
-               
-               // Recorrer cada día del rango
-               for (let date = start; date <= end; date.setDate(date.getDate() + 1)) {
-                  const dateStr = toLocalISODate(date);
-                  const jobsForDay = planning.jobs.filter(job => job.date === dateStr && !job.isCancelled);
-                  
-                  for (const job of jobsForDay) {
-                     if (job.assignedWorkerIds.includes(workerId)) {
-                        // Eliminar operario de la tarea
-                        const updatedJob = {
-                           ...job,
-                           assignedWorkerIds: job.assignedWorkerIds.filter(id => id !== workerId)
-                        };
-                        
-                        // Actualizar en el estado local
-                        setPlanning(prev => ({
-                           ...prev,
-                           jobs: prev.jobs.map(j => j.id === job.id ? updatedJob : j)
-                        }));
-                        
-                        // Guardar en Supabase
-                        await persistJob(updatedJob);
-                        updatedJobs++;
-                     }
-                  }
-               }
+               updatedJobs += await unassignWorkerFromJobsInRange(workerId, range.start, range.end);
             }
             
             if (updatedJobs > 0) {
@@ -3108,6 +3105,12 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
         const finalWorker = { ...updatedWorker, status: currentStatus.status, statusStartDate: currentStatus.startDate, statusEndDate: currentStatus.endDate };
         setEditingWorker(finalWorker);
         await persistWorker(finalWorker);
+        // F/R/D/N: desasignar de las tareas del rango (igual que desde el calendario)
+        if ([WorkerStatus.FALTA, WorkerStatus.REPOSO, WorkerStatus.PERMISO_RETRIBUIDO, WorkerStatus.NO_DISPONIBLE].includes(status)) {
+          const end = endDate === 'IND.' ? '9999-12-31' : endDate;
+          const removed = await unassignWorkerFromJobsInRange(editingWorker.id, startDate, end);
+          if (removed > 0) showNotification(`${editingWorker.name} eliminado de ${removed} tarea(s)`, 'info');
+        }
         setShowAddRecordForm(false);
         showNotification("Registro de estado añadido", "success");
       } catch (error) {
@@ -3135,7 +3138,14 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
       await persistWorker(finalWorker);
       setEditingStatusRecord(null);
       setShowAddRecordForm(false);
-      
+
+      // F/R/D/N: desasignar de las tareas del rango (igual que desde el calendario)
+      if ([WorkerStatus.FALTA, WorkerStatus.REPOSO, WorkerStatus.PERMISO_RETRIBUIDO, WorkerStatus.NO_DISPONIBLE].includes(editingStatusRecord.status)) {
+        const end = editingStatusRecord.endDate === 'IND.' ? '9999-12-31' : editingStatusRecord.endDate;
+        const removed = await unassignWorkerFromJobsInRange(editingWorker.id, editingStatusRecord.startDate, end);
+        if (removed > 0) showNotification(`${editingWorker.name} eliminado de ${removed} tarea(s)`, 'info');
+      }
+
       // Verificar si las vacaciones incluyen festivos para advertir
       if (editingStatusRecord.status === WorkerStatus.VACACIONES) {
         const start = new Date(editingStatusRecord.startDate);
@@ -3164,7 +3174,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
     } catch (error) {
       showNotification(error instanceof Error ? error.message : "Error al añadir registro de estado", "error");
     }
-  }, [editingWorker, planning.customHolidays, persistWorker, showNotification]);
+  }, [editingWorker, planning.customHolidays, planning.jobs, persistWorker, persistJob, showNotification]);
 
   const handleEditStatusRecord = useCallback((recordId: string) => {
     const worker = planning.workers.find(w => w.id === editingWorker?.id);
