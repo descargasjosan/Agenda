@@ -1081,6 +1081,7 @@ const calculateVacationBalance = (workerId: string, targetYear?: string) => {
    const config = worker?.vacationConfig?.[year] || { totalDays: 34, carryOver: 0 };
 
    // Contar días V del año desde statusRecords (fuente de verdad)
+   // Los festivos no cuentan como días de vacaciones (sábados y domingos sí).
    let usedDays = 0;
    if (worker?.statusRecords) {
       const yearStart = `${year}-01-01`;
@@ -1090,8 +1091,8 @@ const calculateVacationBalance = (workerId: string, targetYear?: string) => {
          .forEach(r => {
             const start = new Date(Math.max(new Date(r.startDate + 'T00:00:00').getTime(), new Date(yearStart + 'T00:00:00').getTime()));
             const end = new Date(Math.min(new Date((r.endDate || r.startDate) + 'T00:00:00').getTime(), new Date(yearEnd + 'T00:00:00').getTime()));
-            if (end >= start) {
-               usedDays += Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+            for (let d = new Date(start), guard = 0; d <= end && guard < 400; d.setDate(d.getDate() + 1), guard++) {
+               if (!isHoliday(toLocalISODate(d), planning.customHolidays)) usedDays++;
             }
          });
    }

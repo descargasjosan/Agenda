@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import { parseJsonBody } from './_body.js';
 import { getSupabaseClient, authenticateWorker, madridDateStr } from './_shared.js';
+import { getCustomHolidayDates, countVacationDays, requiredRequestEnd } from './_holidays.js';
 
 const VALID_STATUS = new Set(['pending', 'approved', 'rejected', 'cancelled']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -120,7 +121,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, requests: (rows || []).map(serialize) });
     }
 
-    if (action === 'create') {
+    if (action === 'create' || action === 'validate') {
       const { startDate, endDate, note } = body || {};
       if (!DATE_RE.test(startDate || '') || !DATE_RE.test(endDate || '')) {
         return res.status(400).json({ error: 'Fechas no válidas', message: 'Formato de fecha incorrecto' });
@@ -135,9 +136,31 @@ export default async function handler(req, res) {
           message: 'No se pueden solicitar vacaciones con menos de una semana de antelación. Comunícalo directamente al Whatsapp de la oficina'
         });
       }
-      const days = daysBetween(startDate, endDate);
-      if (days > 62) {
+      if (daysBetween(startDate, endDate) > 62) {
         return res.status(400).json({ error: 'Rango demasiado largo', message: 'Máximo 62 días por solicitud' });
+      }
+
+      const customHolidays = await getCustomHolidayDates(supabase);
+
+      // Normativa: la solicitud debe llegar hasta el día anterior al siguiente
+      // día laborable. Bloqueamos y derivamos a oficina si no se cumple.
+      const covered = (worker.statusRecords || [])
+        .filter(rec => (rec.status === 'Vacaciones' || rec.status === 'VACACIONES') && rec.startDate)
+        .map(rec => ({ start: rec.startDate, end: rec.endDate || rec.startDate }));
+      const requiredEnd = requiredRequestEnd(endDate, customHolidays, covered);
+      if (requiredEnd !== endDate) {
+        const [y, m, d] = requiredEnd.split('-');
+        return res.status(400).json({
+          error: 'Fin de solicitud insuficiente',
+          message: `La solicitud debe llegar como mínimo hasta el ${d}/${m}/${y} (día anterior a la reincorporación). Si necesitas otras fechas, contacta con la oficina.`,
+          requiredEnd
+        });
+      }
+
+      const days = countVacationDays(startDate, endDate, customHolidays);
+
+      if (action === 'validate') {
+        return res.status(200).json({ success: true, days });
       }
 
       // Solape con otras solicitudes activas (pendientes o aprobadas)

@@ -649,9 +649,32 @@ function VacationsView({
 
   useEffect(() => { fetchRequests(); }, [fetchRequests]);
 
-  const reqDays = reqStart && reqEnd && reqEnd >= reqStart
-    ? Math.floor((Date.parse(reqEnd) - Date.parse(reqStart)) / 86400000) + 1
-    : 0;
+  // Validación en vivo contra el servidor: días descontando festivos y
+  // normativa de "hasta el día anterior al siguiente laborable".
+  const [reqCheck, setReqCheck] = useState<{ days: number; blockMsg: string | null } | null>(null);
+  useEffect(() => {
+    setReqCheck(null);
+    if (!reqStart || !reqEnd || reqEnd < reqStart) return;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(VACATION_REQUESTS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'validate', dni, pin, startDate: reqStart, endDate: reqEnd })
+        });
+        const result = await res.json();
+        if (res.ok) setReqCheck({ days: result.days, blockMsg: null });
+        else setReqCheck({ days: 0, blockMsg: result.message || result.error || 'Fechas no válidas' });
+      } catch { /* silencioso: el envío vuelve a validar */ }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [reqStart, reqEnd, dni, pin]);
+
+  const reqDays = reqCheck && !reqCheck.blockMsg ? reqCheck.days : (
+    reqStart && reqEnd && reqEnd >= reqStart
+      ? Math.floor((Date.parse(reqEnd) - Date.parse(reqStart)) / 86400000) + 1
+      : 0
+  );
 
   // Mínimo una semana de antelación (fecha de Madrid)
   const minReqStart = new Date(Date.now() + 7 * 86400000)
@@ -659,6 +682,7 @@ function VacationsView({
 
   const submitRequest = async () => {
     if (!reqStart || !reqEnd || reqDays <= 0 || reqBusy) return;
+    if (reqCheck?.blockMsg) return;
     if (reqStart < minReqStart) {
       setReqMsg({ ok: false, text: 'No se pueden solicitar vacaciones con menos de una semana de antelación. Comunícalo directamente al Whatsapp de la oficina' });
       return;
@@ -891,15 +915,20 @@ function VacationsView({
                 placeholder="Comentario (opcional)"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
-              {reqDays > 0 && (
+              {reqCheck?.blockMsg && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 ring-1 ring-red-200">
+                  {reqCheck.blockMsg}
+                </div>
+              )}
+              {reqDays > 0 && !reqCheck?.blockMsg && (
                 <p className="text-xs text-slate-600">
-                  Esta solicitud consume <span className="font-bold">{reqDays} día{reqDays !== 1 ? 's' : ''}</span> naturales
+                  Esta solicitud consume <span className="font-bold">{reqDays} día{reqDays !== 1 ? 's' : ''}</span> naturales (los festivos no cuentan)
                   {data ? ` — te quedarían ${data.remaining - reqDays}` : ''}
                 </p>
               )}
               <button
                 onClick={submitRequest}
-                disabled={reqDays <= 0 || reqBusy}
+                disabled={reqDays <= 0 || reqBusy || Boolean(reqCheck?.blockMsg)}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition"
               >
                 {reqBusy ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}

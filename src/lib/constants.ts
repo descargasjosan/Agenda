@@ -40,6 +40,11 @@ export const HOLIDAYS: Holiday[] = [
   { date: '2025-03-19', name: 'San José (Fallas)', isLocal: true },
   { date: '2025-04-21', name: 'Lunes de Pascua (S.V. Ferrer)', isLocal: true },
   { date: '2025-10-09', name: 'Día de la Comunitat Valenciana', isLocal: true },
+
+  { date: '2026-04-03', name: 'Viernes Santo', isLocal: false },
+  { date: '2026-04-06', name: 'Lunes de Pascua (S.V. Ferrer)', isLocal: true },
+  { date: '2027-03-26', name: 'Viernes Santo', isLocal: false },
+  { date: '2027-03-29', name: 'Lunes de Pascua (S.V. Ferrer)', isLocal: true },
 ];
 
 export const MOCK_STANDARD_TASKS: StandardTask[] = [

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { parseJsonBody } from './_body.js';
+import { getCustomHolidayDates, isHolidayDate } from './_holidays.js';
 
 function getSupabaseClient() {
   const url = process.env.SUPABASE_URL;
@@ -146,7 +147,8 @@ export default async function handler(req, res) {
       }
     }
 
-    const taken = vacationDaysSet.size;
+    const customHolidays = await getCustomHolidayDates(supabase);
+    const taken = [...vacationDaysSet].filter(d => !isHolidayDate(d, customHolidays)).length;
     const remaining = annualTotal - taken;
 
     const vacationDays = Array.from(vacationDaysSet)
