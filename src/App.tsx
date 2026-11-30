@@ -252,6 +252,7 @@ const [settleCutoff, setSettleCutoff] = useState<number>(() => {
 });
 const [vacationModal, setVacationModal] = useState<{workerId: string} | null>(null);
 const [vacationCalendar, setVacationCalendar] = useState<string | null>(null);
+const [vacCalYear, setVacCalYear] = useState<number>(new Date().getFullYear());
 const [vacationModalData, setVacationModalData] = useState<{totalDays: number, carryOver: number}>({totalDays: 34, carryOver: 0});
 
 // Función para actualizar el mes seleccionado
@@ -1070,8 +1071,8 @@ const calculateAccumulatedHours = (workerId: string): number => {
 };
 
 // ── Balance de vacaciones ──────────────────────────────────────────────────
-const calculateVacationBalance = (workerId: string) => {
-   const year = selectedMonth.split('-')[0];
+const calculateVacationBalance = (workerId: string, targetYear?: string) => {
+   const year = targetYear || selectedMonth.split('-')[0];
    const worker = planning.workers.find(w => w.id === workerId);
    // Fijo discontinuo: sin derecho a vacaciones -> saldo cero
    if (worker?.contractType === ContractType.FIJO_DISCONTINUO) {
@@ -6466,7 +6467,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                                                 <span className={`text-xs font-black ${color}`}>{vac.remaining}</span>
                                              </button>
                                              <button
-                                                onClick={(e) => { e.stopPropagation(); setVacationCalendar(worker.id); }}
+                                                onClick={(e) => { e.stopPropagation(); setVacCalYear(new Date().getFullYear()); setVacationCalendar(worker.id); }}
                                                 title={hasPendingReq ? 'Ver calendario anual — tiene solicitudes pendientes' : 'Ver calendario anual de vacaciones'}
                                                 className={`px-1 py-0.5 rounded-lg transition-colors ${hasPendingReq ? 'text-orange-400 bg-orange-50 hover:bg-orange-100' : 'text-slate-300 hover:text-emerald-600 hover:bg-emerald-50'}`}
                                              >
@@ -6737,7 +6738,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                                     <div className="flex items-center gap-1.5">
                                        <p className="text-sm font-black text-slate-900">{req.worker_name}</p>
                                        <button
-                                          onClick={() => setVacationCalendar(req.worker_id)}
+                                          onClick={() => { setVacCalYear(new Date().getFullYear()); setVacationCalendar(req.worker_id); }}
                                           title="Ver calendario anual de vacaciones"
                                           className="p-1 rounded-lg text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
                                        >
@@ -6851,7 +6852,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
          {/* Modal: calendario anual de vacaciones */}
          {vacationCalendar && (() => {
             const worker = planning.workers.find(w => w.id === vacationCalendar);
-            const year = selectedMonth.split('-')[0];
+            const year = String(vacCalYear);
             const todayStr = toLocalISODate(new Date());
             const vacationDays = new Set<string>();
             for (const r of worker?.statusRecords || []) {
@@ -6878,14 +6879,22 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
             }
             const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
             const WD = ['L','M','X','J','V','S','D'];
-            const vac = calculateVacationBalance(vacationCalendar);
+            const vac = calculateVacationBalance(vacationCalendar, year);
             return (
                <div className="fixed inset-0 z-[400] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setVacationCalendar(null)}>
                   <div className="bg-white w-full max-w-4xl rounded-[28px] p-6 shadow-2xl animate-in zoom-in-95 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
                      <div className="flex justify-between items-center gap-4 mb-5">
                         <div className="flex items-center gap-4 min-w-0">
                            <div className="min-w-0">
-                              <h3 className="text-base font-black text-slate-900 uppercase italic">Vacaciones {year}</h3>
+                              <div className="flex items-center gap-1">
+                                 <button onClick={() => setVacCalYear(y => y - 1)} className="p-1 rounded-lg hover:bg-slate-100 transition-colors" title="Año anterior">
+                                    <ChevronLeft className="w-4 h-4 text-slate-500" />
+                                 </button>
+                                 <h3 className="text-base font-black text-slate-900 uppercase italic whitespace-nowrap">Vacaciones {year}</h3>
+                                 <button onClick={() => setVacCalYear(y => y + 1)} className="p-1 rounded-lg hover:bg-slate-100 transition-colors" title="Año siguiente">
+                                    <ChevronRight className="w-4 h-4 text-slate-500" />
+                                 </button>
+                              </div>
                               <p className="text-xs text-slate-500 font-bold truncate">{worker?.name}</p>
                            </div>
                            {/* Resumen de saldo (solo lectura) */}
