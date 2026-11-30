@@ -6731,7 +6731,16 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                            <div key={req.id} className="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
                               <div className="flex items-start justify-between gap-3">
                                  <div className="min-w-0">
-                                    <p className="text-sm font-black text-slate-900">{req.worker_name}</p>
+                                    <div className="flex items-center gap-1.5">
+                                       <p className="text-sm font-black text-slate-900">{req.worker_name}</p>
+                                       <button
+                                          onClick={() => setVacationCalendar(req.worker_id)}
+                                          title="Ver calendario anual de vacaciones"
+                                          className="p-1 rounded-lg text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                                       >
+                                          <CalendarDays className="w-3.5 h-3.5" />
+                                       </button>
+                                    </div>
                                     <p className="text-xs font-bold text-slate-600 mt-0.5">
                                        {formatDateDMY(req.start_date)} → {formatDateDMY(req.end_date)}
                                        <span className="text-slate-400 font-medium"> · {req.days} día{req.days !== 1 ? 's' : ''}</span>
