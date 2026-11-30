@@ -508,6 +508,11 @@ const syncFromStatusRecords = useCallback(async (showSummary: boolean = false) =
                case 'No Disponible': statusCode = 'N'; break;
                default: statusCode = ''; break;
             }
+            // Las vacaciones no se marcan en festivos (el registro sigue siendo
+            // un único bloque, pero el festivo no cuenta como día V)
+            if (statusCode === 'V' && isHoliday(dateStr, planning.customHolidays)) {
+               statusCode = '';
+            }
             newWorkerData[day] = statusCode;
          }
       });
@@ -524,7 +529,7 @@ const syncFromStatusRecords = useCallback(async (showSummary: boolean = false) =
    if (showSummary) {
       showNotification('Sincronización completada', 'success');
    }
-}, [selectedMonth, planning.workers, planning.workerControls, showNotification]);
+}, [selectedMonth, planning.workers, planning.workerControls, planning.customHolidays, showNotification]);
 
 // Función para sincronizar cambios manuales del grid a statusRecords
 const syncToStatusRecords = useCallback(async (workerId: string, day: number, value: string) => {
