@@ -114,8 +114,11 @@ const WorkerSidebar: React.FC<WorkerSidebarProps> = ({
     // 1. Descartar archivados
     if (w.isArchived) return false;
 
-    // 2. Filtro de búsqueda (Nombre o Código)
-    const matchesSearch = w.name.toLowerCase().includes(searchTerm.toLowerCase()) || w.code.includes(searchTerm);
+    // 2. Filtro de búsqueda (Nombre, Código o Apodo)
+    const q = searchTerm.toLowerCase();
+    const matchesSearch = w.name.toLowerCase().includes(q) ||
+      w.code.includes(searchTerm) ||
+      (w.apodo && w.apodo.toLowerCase().includes(q));
     if (!matchesSearch) return false;
 
     // 3. Lógica de Estado - verificar disponibilidad para la fecha actual de planificación

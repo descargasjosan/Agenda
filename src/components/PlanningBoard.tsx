@@ -216,8 +216,11 @@ const PlanningBoard: React.FC<PlanningBoardProps> = ({
     // 1. Descartar archivados (IGUAL que en WorkerSidebar)
     if (w.isArchived) return false;
     
-    // 2. Filtro de búsqueda (Nombre o Código)
-    const matchesSearch = w.name.toLowerCase().includes(workerSearch.toLowerCase()) || w.code.includes(workerSearch);
+    // 2. Filtro de búsqueda (Nombre, Código o Apodo)
+    const q = workerSearch.toLowerCase();
+    const matchesSearch = w.name.toLowerCase().includes(q) ||
+      w.code.includes(workerSearch) ||
+      (w.apodo && w.apodo.toLowerCase().includes(q));
     if (!matchesSearch) return false;
 
     // 3. Lógica de Estado - verificar disponibilidad para la fecha de la tarea específica
@@ -330,7 +333,7 @@ const PlanningBoard: React.FC<PlanningBoardProps> = ({
           <div className="bg-white w-full max-w-md rounded-[32px] shadow-2xl overflow-hidden animate-in zoom-in-95 border border-slate-100" onClick={e => e.stopPropagation()}>
             <div className="p-6 border-b border-slate-100">
               <div className="flex justify-between items-center mb-4"><h3 className="text-lg font-black text-slate-900 italic tracking-tight uppercase">Asignar Operario</h3><button onClick={() => setSelectorJobId(null)} className="p-2 hover:bg-slate-100 rounded-xl transition-all"><X className="w-5 h-5 text-slate-400" /></button></div>
-              <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><input autoFocus type="text" placeholder="Buscar por nombre o código..." className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-4 focus:ring-blue-50 outline-none" value={workerSearch} onChange={(e) => setWorkerSearch(e.target.value)} /></div>
+              <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><input autoFocus type="text" placeholder="Buscar por nombre, apodo o código..." className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold focus:ring-4 focus:ring-blue-50 outline-none" value={workerSearch} onChange={(e) => setWorkerSearch(e.target.value)} /></div>
             </div>
             <div className="max-h-[350px] overflow-y-auto p-2 custom-scrollbar">
               {filteredWorkers.length === 0 ? (
@@ -1138,7 +1141,8 @@ const PlanningBoard: React.FC<PlanningBoardProps> = ({
                     .filter(w => 
                       reinforcementWorkerSearch === '' || 
                       w.name.toLowerCase().includes(reinforcementWorkerSearch.toLowerCase()) ||
-                      w.code.toLowerCase().includes(reinforcementWorkerSearch.toLowerCase())
+                      w.code.toLowerCase().includes(reinforcementWorkerSearch.toLowerCase()) ||
+                      (w.apodo && w.apodo.toLowerCase().includes(reinforcementWorkerSearch.toLowerCase()))
                     )
                     .map(worker => {
                       const isAlreadyAssigned = reinforcementModal.groups.some(g => g.workerIds.includes(worker.id));
