@@ -1370,11 +1370,13 @@ const [planningFilter, setPlanningFilter] = useState('');
     
     // Filtrar tareas que coincidan con cliente u operario (lógica OR)
     const filteredJobs = planning.jobs.filter(job => {
-      // Buscar por nombre de cliente
+      // Buscar por nombre de cliente o sede
       const client = planning.clients.find(c => c.id === job.clientId);
-      const clientMatch = client?.name.toLowerCase().includes(filter);
+      const center = client?.centers?.find(cn => cn.id === job.centerId);
+      const clientMatch = client?.name.toLowerCase().includes(filter) ||
+                          (center?.name && center.name.toLowerCase().includes(filter));
       
-      // Buscar por operario (código, nombre o apellido)
+      // Buscar por operario (código, nombre, apellido o apodo)
       const workerMatch = job.assignedWorkerIds.some(workerId => {
         const worker = planning.workers.find(w => w.id === workerId);
         if (!worker) return false;
@@ -1382,11 +1384,12 @@ const [planningFilter, setPlanningFilter] = useState('');
         return (
           (worker.code && worker.code.toLowerCase().includes(filter)) ||
           (worker.name && worker.name.toLowerCase().includes(filter)) ||
-          (worker.surname && worker.surname.toLowerCase().includes(filter))
+          (worker.surname && worker.surname.toLowerCase().includes(filter)) ||
+          (worker.apodo && worker.apodo.toLowerCase().includes(filter))
         );
       });
       
-      // Lógica OR: mostrar si coincide cliente O operario
+      // Lógica OR: mostrar si coincide cliente, sede u operario
       return clientMatch || workerMatch;
     });
 
@@ -4226,7 +4229,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                         value={planningFilter}
                         onChange={(e) => setPlanningFilter(e.target.value)}
                         className="w-48 p-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="🔍 Cliente u operario..."
+                        placeholder="🔍 Cliente, sede u operario..."
                       />
                    </div>
                    <div className="flex items-center gap-3">
