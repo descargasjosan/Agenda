@@ -151,9 +151,17 @@ export default async function handler(req, res) {
     const taken = [...vacationDaysSet].filter(d => !isHolidayDate(d, customHolidays)).length;
     const remaining = annualTotal - taken;
 
+    // El calendario no marca como vacaciones los festivos (no cuentan)
     const vacationDays = Array.from(vacationDaysSet)
-      .filter((date) => date.startsWith(`${selectedMonth}-`))
+      .filter((date) => date.startsWith(`${selectedMonth}-`) && !isHolidayDate(date, customHolidays))
       .sort();
+
+    // Festivos del mes para pintarlos en rojo
+    const holidays = [];
+    for (let d = 1; d <= 31; d++) {
+      const date = `${selectedMonth}-${String(d).padStart(2, '0')}`;
+      if (isHolidayDate(date, customHolidays)) holidays.push(date);
+    }
 
     return res.status(200).json({
       success: true,
@@ -174,7 +182,8 @@ export default async function handler(req, res) {
       annualTotal,
       taken,
       remaining,
-      vacationDays
+      vacationDays,
+      holidays
     });
 
   } catch (error) {

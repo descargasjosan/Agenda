@@ -78,6 +78,7 @@ export interface VacationSummary {
   taken: number;
   remaining: number;
   vacationDays: string[];
+  holidays?: string[];
 }
 
 export interface WorkerSummary {

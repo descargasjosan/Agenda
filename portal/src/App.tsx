@@ -742,6 +742,7 @@ function VacationsView({
   const mondayOffset = (firstWeekday + 6) % 7;
   const today = new Date().toISOString().slice(0, 10);
   const vacationSet = new Set(data?.vacationDays || []);
+  const holidaySet = new Set(data?.holidays || []);
 
   const days: { day: number; date: string; isWeekend: boolean }[] = [];
   for (let d = 1; d <= daysInMonth; d++) {
@@ -835,6 +836,7 @@ function VacationsView({
 
               {days.map(({ day, date, isWeekend }) => {
                 const isVacation = vacationSet.has(date);
+                const isHoliday = holidaySet.has(date);
                 const isToday = date === today;
 
                 return (
@@ -843,6 +845,8 @@ function VacationsView({
                     className={`flex aspect-square items-center justify-center rounded-lg text-sm font-semibold transition ${
                       isVacation
                         ? 'bg-green-500 text-white'
+                        : isHoliday
+                        ? 'bg-red-50 text-red-500 font-black'
                         : isWeekend
                         ? 'text-slate-400'
                         : 'text-slate-700'
