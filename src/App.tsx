@@ -3543,7 +3543,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
       });
       
       // Añadir columnas de totales
-      headers.push('Faltas', 'Baja Médica', 'Reposo', 'Vacaciones', 'Permisos', 'Horas', 'Saldo Vacaciones', 'Anticipo', 'S. Bruto', 'S. Neto');
+      headers.push('Faltas', 'Baja Médica', 'Reposo', 'Vacaciones', 'Permisos', 'Horas', 'Días FD', 'Saldo Vacaciones', 'Anticipo', 'S. Bruto', 'S. Neto');
       
       excelData.push(headers);
       excelData.push([]); // Fila vacía después de cabeceras
@@ -3577,6 +3577,9 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
           totals.totalVacaciones || 0,
           totals.totalPermisos || 0,
           displayTotal || 0, // 🎯 CORREGIDO: Usar displayTotal como en el grid
+          worker.contractType === ContractType.FIJO_DISCONTINUO
+            ? calculateWorkerDays(worker.id, selectedMonth).totalCount
+            : '',
           vac.remaining || 0,
           advance || 0,
           worker.salary || '',
@@ -3604,6 +3607,9 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
         grandTotals.totalVacaciones || 0,
         grandTotals.totalPermisos || 0,
         grandTotals.totalHours || 0,
+        activeWorkers
+          .filter(w => w.contractType === ContractType.FIJO_DISCONTINUO)
+          .reduce((sum, w) => sum + calculateWorkerDays(w.id, selectedMonth).totalCount, 0),
         '',
         '',
         activeWorkers.reduce((sum, w) => sum + (w.salary || 0), 0),
@@ -3630,6 +3636,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
         { wch: 10 }, // Vacaciones
         { wch: 9 },  // Permisos
         { wch: 8 },  // Horas
+        { wch: 9 },  // Días FD
         { wch: 12 }, // Saldo Vacaciones
         { wch: 8 },  // Anticipo
         { wch: 10 }, // S. Bruto
@@ -6320,6 +6327,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                            {/* Columnas de totales */}
                            <th className="p-1 text-xs font-black text-white uppercase text-center border-l border-slate-600 min-w-[35px]">Faltas</th>
                            <th className="p-1 text-xs font-black text-white uppercase text-center border-l border-slate-600 min-w-[40px]">Horas</th>
+                           <th className="p-1 text-xs font-black text-white uppercase text-center border-slate-600 min-w-[40px]" title="Días trabajados de fijos discontinuos (reales + fines de semana)">Días FD</th>
                            <th className="p-1 text-xs font-black text-white uppercase text-center border-r border-slate-600 min-w-[35px]">Baja</th>
                            <th className="p-1 text-xs font-black text-white uppercase text-center border-r border-slate-600 min-w-[35px]">Reposo</th>
                            <th className="p-1 text-xs font-black text-white uppercase text-center border-r border-slate-600 min-w-[35px]">Vac. Mes</th>
@@ -6457,6 +6465,23 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                                                 )}
                                                 {!settled && hasAccumulated && <span className="text-[9px] opacity-60">↑</span>}
                                              </button>
+                                          );
+                                       })()}
+                                    </td>
+                                    {/* Columna Días FD (fijos discontinuos) */}
+                                    <td className="p-1 text-center border-r border-slate-200 bg-white">
+                                       {(() => {
+                                          if (worker.contractType !== ContractType.FIJO_DISCONTINUO) {
+                                             return <div className="text-xs font-black text-slate-300">—</div>;
+                                          }
+                                          const fd = calculateWorkerDays(worker.id, selectedMonth);
+                                          return (
+                                             <div
+                                                className="text-xs font-black text-red-600"
+                                                title={`Trabajados reales: ${fd.workedCount} | Fines de semana: ${fd.weekendCount} | Nóminas: ${fd.nominasCount}`}
+                                             >
+                                                {fd.totalCount}
+                                             </div>
                                           );
                                        })()}
                                     </td>
@@ -6686,6 +6711,15 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                               </span>
                            </td>
                            
+                           {/* Columna Días FD */}
+                           <td className="p-1 text-center border-r border-slate-200">
+                              <span className="text-xs text-red-600">
+                                 {planning.workers
+                                    .filter(w => !w.isArchived && w.contractType === ContractType.FIJO_DISCONTINUO)
+                                    .reduce((sum, w) => sum + calculateWorkerDays(w.id, selectedMonth).totalCount, 0)}
+                              </span>
+                           </td>
+
                            {/* Columna Baja */}
                            <td className="p-1 text-center border-l border-r border-slate-200">
                               <span className="text-xs text-red-600">{calculateGrandTotals(selectedMonth).totalBajaMedica}</span>
