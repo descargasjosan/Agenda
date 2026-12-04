@@ -327,7 +327,8 @@ export default async function handler(req, res) {
         dni: worker.dni,
         phone: worker.phone,
         contractType: worker.contractType,
-        hasVehicle: worker.hasVehicle
+        hasVehicle: worker.hasVehicle,
+        isTeamLead: worker.isTeamLead || false
       },
       month: selectedMonth,
       monthName: `${MONTH_NAMES[m - 1]} ${year}`,

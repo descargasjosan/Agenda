@@ -159,6 +159,7 @@ export interface Worker {
   email?: string;
   bankAccount?: string; // IBAN / cuenta bancaria
   portalPin?: string;   // PIN de acceso al portal del operario
+  isTeamLead?: boolean; // Jefe de equipo: ve las horas de todos los operarios en el portal
   role: string;
   status: WorkerStatus;
   statusStartDate?: string;

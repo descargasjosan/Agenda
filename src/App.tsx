@@ -7884,6 +7884,10 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                 <input type="checkbox" className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 border-gray-300" checked={editingWorker.hasVehicle} onChange={e => setEditingWorker({...editingWorker, hasVehicle: e.target.checked})} />
                 <span className="text-xs font-black text-slate-600 uppercase tracking-wide">Vehículo Propio</span>
               </label>
+              <label className="flex items-center gap-3 bg-slate-50 px-4 py-3 rounded-xl cursor-pointer hover:bg-slate-100 transition-colors flex-1" title="En su portal verá una pestaña Equipo con las horas de todos los operarios">
+                <input type="checkbox" className="w-5 h-5 rounded text-violet-600 focus:ring-violet-500 border-gray-300" checked={editingWorker.isTeamLead || false} onChange={e => setEditingWorker({...editingWorker, isTeamLead: e.target.checked || undefined})} />
+                <span className="text-xs font-black text-slate-600 uppercase tracking-wide">Jefe de Equipo</span>
+              </label>
               <label className="flex items-center gap-3 bg-slate-50 px-4 py-3 rounded-xl cursor-pointer hover:bg-slate-100 transition-colors flex-1">
                 <input type="checkbox" className="w-5 h-5 rounded text-slate-600 focus:ring-slate-500 border-gray-300" checked={editingWorker.isArchived || false} onChange={e => setEditingWorker({...editingWorker, isArchived: e.target.checked})} />
                 <span className="text-xs font-black text-slate-600 uppercase tracking-wide">Archivado</span>

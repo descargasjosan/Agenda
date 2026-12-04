@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { useState, useCallback, useEffect } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, LogOut, LogIn, Clock, Wallet, PiggyBank, AlertCircle, CheckCircle2, Loader2, Fuel, Sun, Timer, Send, Info } from 'lucide-react';
-import type { WorkerSummary, FuelSummary, FuelRecord, VacationSummary, WorkerInfo, VacationRequest } from './lib/types';
+import { Calendar, ChevronLeft, ChevronRight, LogOut, LogIn, Clock, Wallet, PiggyBank, AlertCircle, CheckCircle2, Loader2, Fuel, Sun, Timer, Send, Info, Users, Search } from 'lucide-react';
+import type { WorkerSummary, FuelSummary, FuelRecord, VacationSummary, WorkerInfo, VacationRequest, TeamSummary } from './lib/types';
 import ClockView from './ClockView';
 import AdminApp from './AdminApp';
 
@@ -15,6 +15,7 @@ const API_URL = import.meta.env.VITE_API_URL || '/api/worker-hours';
 const FUEL_API_URL = import.meta.env.VITE_API_FUEL_URL || '/api/fuel';
 const VACATIONS_API_URL = import.meta.env.VITE_API_VACATIONS_URL || '/api/vacations';
 const VACATION_REQUESTS_API_URL = import.meta.env.VITE_API_VACATION_REQUESTS_URL || '/api/vacation-requests';
+const TEAM_API_URL = import.meta.env.VITE_API_TEAM_HOURS_URL || '/api/team-hours';
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -574,6 +575,164 @@ function FuelView({
   );
 }
 
+function TeamView({
+  dni,
+  pin,
+  worker,
+  onLogout
+}: {
+  dni: string;
+  pin: string;
+  worker: WorkerInfo;
+  onLogout: () => void;
+}) {
+  const [month, setMonth] = useState(getCurrentMonth());
+  const [team, setTeam] = useState<TeamSummary | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+
+  const fetchTeam = useCallback(async (currentMonth: string) => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch(TEAM_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ dni, pin, month: currentMonth })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || data.error || 'Error al consultar el equipo');
+      }
+
+      setTeam(data as TeamSummary);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error desconocido');
+      setTeam(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [dni, pin]);
+
+  useEffect(() => {
+    fetchTeam(month);
+  }, [fetchTeam, month]);
+
+  const normalizedSearch = search.trim().toLowerCase();
+  const filteredWorkers = (team?.workers || []).filter(w => {
+    if (!normalizedSearch) return true;
+    return (
+      w.name.toLowerCase().includes(normalizedSearch) ||
+      (w.apodo && w.apodo.toLowerCase().includes(normalizedSearch)) ||
+      w.code.toLowerCase().includes(normalizedSearch)
+    );
+  });
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-24">
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-4 shadow-sm">
+        <div className="mx-auto max-w-md">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">{worker.name}</h2>
+              <p className="text-xs text-slate-500">{worker.dni}</p>
+            </div>
+            <button
+              onClick={onLogout}
+              className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200"
+            >
+              <LogOut size={16} />
+              Salir
+            </button>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-100 p-2">
+            <button
+              onClick={() => setMonth(addMonths(month, -1))}
+              disabled={loading}
+              className="rounded-lg bg-white p-2 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+            >
+              <ChevronLeft size={20} className="text-slate-700" />
+            </button>
+
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Users size={18} className="text-violet-600" />
+              {team ? team.monthName : formatMonthName(month)}
+            </div>
+
+            <button
+              onClick={() => setMonth(addMonths(month, 1))}
+              disabled={loading}
+              className="rounded-lg bg-white p-2 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+            >
+              <ChevronRight size={20} className="text-slate-700" />
+            </button>
+          </div>
+
+          <div className="relative mt-3">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar por nombre, apodo o código…"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm font-medium text-slate-700 placeholder:text-slate-400 focus:border-violet-400 focus:outline-none"
+            />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-md px-4 pt-4">
+        {error && (
+          <div className="mb-4 flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+            <AlertCircle size={18} className="mt-0.5 shrink-0" />
+            {error}
+          </div>
+        )}
+
+        {loading && !team && (
+          <div className="flex items-center justify-center py-12 text-slate-500">
+            <Loader2 size={24} className="animate-spin" />
+          </div>
+        )}
+
+        {team && (
+          <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+            {filteredWorkers.map((w, i) => (
+              <div
+                key={w.workerId}
+                className={`flex items-center justify-between px-4 py-3 ${i !== 0 ? 'border-t border-slate-100' : ''}`}
+              >
+                <div className="flex items-center gap-3">
+                  <span className="w-9 text-xs font-bold text-slate-400">{w.code}</span>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">{w.name}</p>
+                    {w.apodo && <p className="text-xs text-slate-500">{w.apodo}</p>}
+                  </div>
+                </div>
+                <span className={`text-sm font-black ${w.totalHours >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                  {w.totalHours > 0 ? '+' : ''}{w.totalHours}h
+                </span>
+              </div>
+            ))}
+            {filteredWorkers.length === 0 && (
+              <p className="py-8 text-center text-sm text-slate-500">
+                {normalizedSearch ? 'Ningún operario coincide con la búsqueda.' : 'No hay operarios.'}
+              </p>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
 function VacationsView({
   dni,
   pin,
@@ -985,37 +1144,42 @@ function VacationsView({
   );
 }
 
-type PortalTab = 'clock' | 'hours' | 'fuel' | 'vacations';
+type PortalTab = 'clock' | 'hours' | 'fuel' | 'vacations' | 'team';
 
 function BottomNav({
   activeTab,
   onChange,
   showClock,
   hideVacations,
-  hideFuel
+  hideFuel,
+  hideTeam
 }: {
   activeTab: PortalTab;
   onChange: (tab: PortalTab) => void;
   showClock: boolean;
   hideVacations?: boolean;
   hideFuel?: boolean;
+  hideTeam?: boolean;
 }) {
   const allTabs = [
     { id: 'clock', label: 'Fichar', icon: Timer, color: 'rose' },
     { id: 'hours', label: 'Horas', icon: Clock, color: 'blue' },
     { id: 'fuel', label: 'Combustible', icon: Fuel, color: 'amber' },
-    { id: 'vacations', label: 'Vacaciones', icon: Sun, color: 'emerald' }
+    { id: 'vacations', label: 'Vacaciones', icon: Sun, color: 'emerald' },
+    { id: 'team', label: 'Equipo', icon: Users, color: 'violet' }
   ] as const;
 
   const tabs = (showClock ? allTabs : allTabs.filter(t => t.id !== 'clock'))
     .filter(t => !(hideVacations && t.id === 'vacations'))
-    .filter(t => !(hideFuel && t.id === 'fuel'));
+    .filter(t => !(hideFuel && t.id === 'fuel'))
+    .filter(t => !(hideTeam && t.id === 'team'));
 
   const colorMap: Record<typeof tabs[number]['color'], { active: string; inactive: string; activeIcon: string; inactiveIcon: string }> = {
     rose: { active: 'bg-rose-600 text-white shadow-md shadow-rose-200', inactive: 'text-rose-600 hover:bg-rose-50', activeIcon: 'text-white', inactiveIcon: 'text-rose-500' },
     blue: { active: 'bg-blue-600 text-white shadow-md shadow-blue-200', inactive: 'text-blue-600 hover:bg-blue-50', activeIcon: 'text-white', inactiveIcon: 'text-blue-500' },
     amber: { active: 'bg-amber-600 text-white shadow-md shadow-amber-200', inactive: 'text-amber-600 hover:bg-amber-50', activeIcon: 'text-white', inactiveIcon: 'text-amber-500' },
-    emerald: { active: 'bg-emerald-600 text-white shadow-md shadow-emerald-200', inactive: 'text-emerald-600 hover:bg-emerald-50', activeIcon: 'text-white', inactiveIcon: 'text-emerald-500' }
+    emerald: { active: 'bg-emerald-600 text-white shadow-md shadow-emerald-200', inactive: 'text-emerald-600 hover:bg-emerald-50', activeIcon: 'text-white', inactiveIcon: 'text-emerald-500' },
+    violet: { active: 'bg-violet-600 text-white shadow-md shadow-violet-200', inactive: 'text-violet-600 hover:bg-violet-50', activeIcon: 'text-white', inactiveIcon: 'text-violet-500' }
   };
 
   return (
@@ -1153,8 +1317,10 @@ export default function App() {
   const hideVacations = summary.worker.contractType === 'Fijo Discontinuo';
   // Sin coche asignado -> sin apartado de combustible
   const hideFuel = !summary.worker.hasVehicle;
+  // Solo jefes de equipo ven las horas de todos los operarios
+  const hideTeam = !summary.worker.isTeamLead;
   const requestedTab = canClock ? activeTab : 'hours';
-  const tab = (hideVacations && requestedTab === 'vacations') || (hideFuel && requestedTab === 'fuel')
+  const tab = (hideVacations && requestedTab === 'vacations') || (hideFuel && requestedTab === 'fuel') || (hideTeam && requestedTab === 'team')
     ? 'hours' : requestedTab;
 
   return (
@@ -1178,7 +1344,10 @@ export default function App() {
       {tab === 'vacations' && (
         <VacationsView dni={dni} pin={pin} worker={summary.worker} onLogout={handleLogout} />
       )}
-      <BottomNav activeTab={tab} onChange={setActiveTab} showClock={canClock} hideVacations={hideVacations} hideFuel={hideFuel} />
+      {tab === 'team' && (
+        <TeamView dni={dni} pin={pin} worker={summary.worker} onLogout={handleLogout} />
+      )}
+      <BottomNav activeTab={tab} onChange={setActiveTab} showClock={canClock} hideVacations={hideVacations} hideFuel={hideFuel} hideTeam={hideTeam} />
     </div>
   );
 }

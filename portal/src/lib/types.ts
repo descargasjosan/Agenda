@@ -6,6 +6,22 @@ export interface WorkerInfo {
   dni: string;
   phone: string;
   contractType: string;
+  hasVehicle?: boolean;
+  isTeamLead?: boolean;
+}
+
+export interface TeamWorkerHours {
+  workerId: string;
+  code: string;
+  name: string;
+  apodo?: string;
+  totalHours: number;
+}
+
+export interface TeamSummary {
+  month: string;
+  monthName: string;
+  workers: TeamWorkerHours[];
 }
 
 export interface DayEntry {
