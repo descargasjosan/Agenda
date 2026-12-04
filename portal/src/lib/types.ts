@@ -15,7 +15,9 @@ export interface TeamWorkerHours {
   code: string;
   name: string;
   apodo?: string;
-  totalHours: number;
+  monthHours: number;
+  accumulated: number;
+  totalHours: number; // mes + acumulado (el "Total" de Mis horas)
 }
 
 export interface TeamSummary {

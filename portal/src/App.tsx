@@ -716,9 +716,16 @@ function TeamView({
                     {w.apodo && <p className="text-xs text-slate-500">{w.apodo}</p>}
                   </div>
                 </div>
-                <span className={`text-sm font-black ${w.totalHours >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
-                  {w.totalHours > 0 ? '+' : ''}{w.totalHours}h
-                </span>
+                <div className="text-right">
+                  <span className={`block text-sm font-black ${w.totalHours >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                    {w.totalHours > 0 ? '+' : ''}{w.totalHours}h
+                  </span>
+                  {w.accumulated !== 0 && (
+                    <span className="block text-[10px] font-medium text-slate-400">
+                      mes {w.monthHours > 0 ? '+' : ''}{w.monthHours}h
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
             {filteredWorkers.length === 0 && (
