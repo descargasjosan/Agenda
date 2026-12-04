@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { useState, useCallback, useEffect } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, LogOut, LogIn, Clock, Wallet, PiggyBank, AlertCircle, CheckCircle2, Loader2, Fuel, Sun, Timer, Send, Info, Users, Search } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, LogOut, LogIn, Clock, Wallet, PiggyBank, AlertCircle, CheckCircle2, Loader2, Fuel, Sun, Timer, Send, Info, Users, Search, ArrowDownAZ, ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
 import type { WorkerSummary, FuelSummary, FuelRecord, VacationSummary, WorkerInfo, VacationRequest, TeamSummary } from './lib/types';
 import ClockView from './ClockView';
 import AdminApp from './AdminApp';
@@ -591,6 +591,8 @@ function TeamView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'name' | 'hours'>('name');
+  const [hoursDesc, setHoursDesc] = useState(true);
 
   const fetchTeam = useCallback(async (currentMonth: string) => {
     setLoading(true);
@@ -632,6 +634,10 @@ function TeamView({
       (w.apodo && w.apodo.toLowerCase().includes(normalizedSearch)) ||
       w.code.toLowerCase().includes(normalizedSearch)
     );
+  });
+  const sortedWorkers = [...filteredWorkers].sort((a, b) => {
+    if (sortBy === 'name') return a.name.localeCompare(b.name, 'es');
+    return hoursDesc ? b.totalHours - a.totalHours : a.totalHours - b.totalHours;
   });
 
   return (
@@ -703,8 +709,34 @@ function TeamView({
         )}
 
         {team && (
+          <>
+          <div className="mb-3 flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Ordenar:</span>
+            <button
+              onClick={() => setSortBy('name')}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                sortBy === 'name'
+                  ? 'bg-violet-600 text-white shadow-sm'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <ArrowDownAZ size={14} />
+              Nombre
+            </button>
+            <button
+              onClick={() => sortBy === 'hours' ? setHoursDesc(!hoursDesc) : setSortBy('hours')}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                sortBy === 'hours'
+                  ? 'bg-violet-600 text-white shadow-sm'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {sortBy === 'hours' && !hoursDesc ? <ArrowUpNarrowWide size={14} /> : <ArrowDownWideNarrow size={14} />}
+              Horas
+            </button>
+          </div>
           <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            {filteredWorkers.map((w, i) => (
+            {sortedWorkers.map((w, i) => (
               <div
                 key={w.workerId}
                 className={`flex items-center justify-between px-4 py-3 ${i !== 0 ? 'border-t border-slate-100' : ''}`}
@@ -728,12 +760,13 @@ function TeamView({
                 </div>
               </div>
             ))}
-            {filteredWorkers.length === 0 && (
+            {sortedWorkers.length === 0 && (
               <p className="py-8 text-center text-sm text-slate-500">
                 {normalizedSearch ? 'Ningún operario coincide con la búsqueda.' : 'No hay operarios.'}
               </p>
             )}
           </div>
+          </>
         )}
       </main>
     </div>
