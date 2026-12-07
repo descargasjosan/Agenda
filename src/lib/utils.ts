@@ -455,7 +455,7 @@ export const addOrUpdateStatusRecord = (
 
   // Unir registros contiguos del mismo estado en una sola linea
   // (evita fragmentos mensuales en bajas largas que cruzan meses)
-  updatedRecords = mergeContiguousStatusRecords(updatedRecords);
+  updatedRecords = mergeContiguousStatusRecords(updatedRecords, customHolidays);
 
   return {
     ...worker,
@@ -466,18 +466,32 @@ export const addOrUpdateStatusRecord = (
 // Une registros del mismo estado que se solapan o son contiguos en el tiempo.
 // Dos registros son contiguos si el siguiente empieza como maximo el dia
 // despues de que termine el anterior (endDate null = indefinido).
-export const mergeContiguousStatusRecords = (records: WorkerStatusRecord[] = []): WorkerStatusRecord[] => {
+// Excepcion para VACACIONES: si el hueco entre dos registros son solo dias
+// festivos, tambien se unen (las vacaciones son un unico bloque; el festivo
+// no cuenta como dia pero tampoco rompe el periodo).
+export const mergeContiguousStatusRecords = (records: WorkerStatusRecord[] = [], customHolidays: Holiday[] = []): WorkerStatusRecord[] => {
   const dayMs = 86400000;
   const maxTime = new Date('9999-12-31T00:00:00').getTime();
   const sorted = [...records].sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''));
   const result: WorkerStatusRecord[] = [];
+
+  const gapIsOnlyHolidays = (fromMs: number, toMs: number): boolean => {
+    if (fromMs > toMs) return true;
+    for (let t = fromMs; t <= toMs; t += dayMs) {
+      if (!isHoliday(toLocalISODate(new Date(t)), customHolidays)) return false;
+    }
+    return true;
+  };
 
   for (const r of sorted) {
     const last = result[result.length - 1];
     const rStart = new Date((r.startDate || '') + 'T00:00:00').getTime();
     const lastEnd = last?.endDate ? new Date(last.endDate + 'T00:00:00').getTime() : (last ? maxTime : 0);
 
-    if (last && last.status === r.status && rStart <= lastEnd + dayMs) {
+    const holidayBridged = r.status === WorkerStatus.VACACIONES &&
+      gapIsOnlyHolidays(lastEnd + dayMs, rStart - dayMs);
+
+    if (last && last.status === r.status && (rStart <= lastEnd + dayMs || holidayBridged)) {
       // Solapan o se tocan: fusionar en el registro anterior
       const rEnd = r.endDate ? new Date(r.endDate + 'T00:00:00').getTime() : maxTime;
       const mergedEnd = Math.max(lastEnd, rEnd);

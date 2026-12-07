@@ -693,8 +693,12 @@ const syncToStatusRecords = useCallback(async (workerId: string, day: number, va
             showNotification(`Estado "${statusType}" registrado en ${ranges.length} periodos para ${worker.name}`, 'success');
          }
       } else if (value === '') {
-         // Si se borra el código o está vacío, eliminar registros para ese día
-         const updatedWorker = removeStatusRecordForDate(worker, dateStr);
+         // Si se borra el código o está vacío, eliminar registros para ese día.
+         // En festivos no se toca statusRecords: no puede haber estado propio y
+         // borrarlo partiria el bloque (p. ej. vacaciones 23/12-3/01 -> 24/12)
+         const updatedWorker = isHoliday(dateStr, planning.customHolidays)
+            ? worker
+            : removeStatusRecordForDate(worker, dateStr);
          const currentStatus = getCurrentWorkerStatus(updatedWorker);
          const finalWorker = { 
             ...updatedWorker, 
@@ -5130,7 +5134,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                         <td className="px-6 py-3 text-right">
                            <button onClick={() => {
                                                     // Fusionar registros contiguos del mismo estado (bajas largas partidas por mes)
-                                                    const merged = mergeContiguousStatusRecords(worker.statusRecords || []);
+                                                    const merged = mergeContiguousStatusRecords(worker.statusRecords || [], planning.customHolidays);
                                                     const w = merged.length !== (worker.statusRecords || []).length
                                                        ? { ...worker, statusRecords: merged }
                                                        : worker;
