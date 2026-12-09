@@ -229,6 +229,7 @@ export interface Job {
   assignedWorkerIds: string[];
   workerTimes?: Record<string, string>;
   reinforcementGroups?: ReinforcementGroup[]; // Grupos de refuerzo con múltiples horarios
+  returnWorkerIds?: string[]; // Operarios de la plantilla que además "vuelven" en un grupo de refuerzo
   ref?: string;
   deliveryNote?: string;
   notes?: string; // Antes locationDetails

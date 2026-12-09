@@ -559,6 +559,15 @@ const PlanningBoard: React.FC<PlanningBoardProps> = ({
                                 if (!groupedWorkerIds[time]) groupedWorkerIds[time] = [];
                                 groupedWorkerIds[time].push(wid);
                             });
+                            // Operarios de "vuelta": aparecen además en la franja de su grupo
+                            const returnChipKeys = new Set<string>();
+                            (job.returnWorkerIds || []).forEach(wid => {
+                                const returnGroup = (job.reinforcementGroups || []).find(g => g.workerIds.includes(wid));
+                                if (!returnGroup) return;
+                                if (!groupedWorkerIds[returnGroup.startTime]) groupedWorkerIds[returnGroup.startTime] = [];
+                                if (!groupedWorkerIds[returnGroup.startTime].includes(wid)) groupedWorkerIds[returnGroup.startTime].push(wid);
+                                returnChipKeys.add(`${returnGroup.startTime}|${wid}`);
+                            });
                             // Ordenar tiempos (keys) para renderizado consistente
                             const sortedTimes = Object.keys(groupedWorkerIds).sort();
 
@@ -804,39 +813,57 @@ const PlanningBoard: React.FC<PlanningBoardProps> = ({
                                                 });
                                                 
                                                 const continuityGaps = checkContinuityRisk(worker, date, planning.jobs, planning.customHolidays);
-                                                
+                                                const isReturnChip = returnChipKeys.has(`${timeGroup}|${workerId}`);
+
                                                 let codeColorClass = '';
                                                 if (worker.contractType === ContractType.INDEFINIDO) codeColorClass = 'text-slate-900 font-black';
                                                 else if (worker.contractType === ContractType.AUTONOMO || worker.contractType === ContractType.AUTONOMA_COLABORADORA) codeColorClass = 'text-blue-600 font-black';
                                                 else codeColorClass = 'text-red-600 font-black';
 
                                                 return (
-                                                  <div 
-                                                    key={worker.id} 
-                                                    draggable={!isCancelled} 
+                                                  <div
+                                                    key={`${timeGroup}-${worker.id}`}
+                                                    draggable={!isCancelled && !isReturnChip}
                                                     onDragStart={(e) => {
-                                                       e.stopPropagation(); 
-                                                       if (!isCancelled) onDragStartFromBoard(worker.id, job.id);
+                                                       e.stopPropagation();
+                                                       if (!isCancelled && !isReturnChip) onDragStartFromBoard(worker.id, job.id);
                                                     }}
                                                     onContextMenu={(e) => handleContextMenu(e, worker.id, date)}
-                                                    title={dailyNote ? dailyNote.text : undefined}
-                                                    className={`flex items-center gap-1.5 pl-1.5 pr-0.5 py-0.5 rounded-lg border transition-all shadow-sm text-[10px] font-black uppercase relative ${!isCancelled ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                                                    title={isReturnChip ? `Vuelve a esta tarea a las ${timeGroup}${dailyNote ? ' · ' + dailyNote.text : ''}` : (dailyNote ? dailyNote.text : undefined)}
+                                                    className={`flex items-center gap-1.5 pl-1.5 pr-0.5 py-0.5 rounded-lg border transition-all shadow-sm text-[10px] font-black uppercase relative ${!isCancelled && !isReturnChip ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                                                      isReturnChip ? 'bg-violet-100 border-violet-300 text-violet-800 border-dashed' :
                                                       highlightedWorker === worker.id ? 'bg-orange-500 border-orange-600 text-white ring-2 ring-orange-400 shadow-orange-300 shadow-lg' :
-                                                      hasOverlap ? 'bg-red-50 border-red-200 text-red-700 ring-1 ring-red-100' : 
-                                                      !isFirstJob ? 'bg-green-100 border-green-300 text-green-800' : 
+                                                      hasOverlap ? 'bg-red-50 border-red-200 text-red-700 ring-1 ring-red-100' :
+                                                      !isFirstJob ? 'bg-green-100 border-green-300 text-green-800' :
                                                       'bg-white border-slate-200 text-slate-700'
                                                     } ${dailyNote ? 'pr-2' : ''}`}
                                                   >
+                                                    {isReturnChip && <span className="text-violet-500 leading-none">↩</span>}
                                                     <span className={codeColorClass}>{worker.code}</span>
                                                     <span className="truncate max-w-[60px]">{worker.apodo && worker.apodo.trim() ? getWorkerDisplayName(worker) : getWorkerDisplayName(worker).split(' ')[0]}</span>
-                                                    
+
                                                     {continuityGaps && <Euro className="w-2.5 h-2.5 text-amber-500" />}
                                                     {dailyNote && (
                                                       <div className={`w-3 h-3 rounded-full flex items-center justify-center ml-0.5 ${dailyNote.type === 'medical' ? 'text-red-500' : 'text-amber-500'}`}>
                                                          {dailyNote.type === 'medical' ? <Stethoscope className="w-3 h-3" /> : <StickyNote className="w-3 h-3" />}
                                                       </div>
                                                     )}
-                                                    <button onClick={() => !isCancelled && onRemoveWorker(worker.id, job.id)} disabled={isCancelled} className={`p-0.5 ml-0.5 ${isCancelled ? 'opacity-0' : 'hover:text-red-500'}`}><X className="w-2.5 h-2.5" /></button>
+                                                    <button
+                                                      onClick={() => {
+                                                        if (isCancelled) return;
+                                                        if (isReturnChip) {
+                                                          const updatedGroups = (job.reinforcementGroups || [])
+                                                            .map(g => ({ ...g, workerIds: g.workerIds.filter(id => id !== worker.id) }))
+                                                            .filter(g => g.workerIds.length > 0);
+                                                          onUpdateJobReinforcementGroups(job.id, updatedGroups);
+                                                        } else {
+                                                          onRemoveWorker(worker.id, job.id);
+                                                        }
+                                                      }}
+                                                      disabled={isCancelled}
+                                                      className={`p-0.5 ml-0.5 ${isCancelled ? 'opacity-0' : 'hover:text-red-500'}`}
+                                                      title={isReturnChip ? 'Quitar la vuelta (sigue en la plantilla)' : 'Eliminar de la tarea'}
+                                                    ><X className="w-2.5 h-2.5" /></button>
                                                   </div>
                                                 );
                                             })}
@@ -1082,7 +1109,12 @@ const PlanningBoard: React.FC<PlanningBoardProps> = ({
                               >
                                 <div className="flex items-center justify-between">
                                   <span className="text-xs font-medium">{getWorkerDisplayName(worker)}</span>
-                                  <span className="text-xs text-slate-500">({worker.code})</span>
+                                  <span className="text-xs text-slate-500 flex items-center gap-1">
+                                    {planning.jobs.find(j => j.id === reinforcementModal.jobId)?.assignedWorkerIds.includes(worker.id) && (
+                                      <span className="text-[8px] font-black text-violet-700 bg-violet-100 border border-violet-200 px-1 rounded uppercase" title="Ya está en la plantilla: se añadirá como vuelta">Asignado ↩</span>
+                                    )}
+                                    ({worker.code})
+                                  </span>
                                 </div>
                               </button>
                             ))}
@@ -1146,11 +1178,17 @@ const PlanningBoard: React.FC<PlanningBoardProps> = ({
                     )
                     .map(worker => {
                       const isAlreadyAssigned = reinforcementModal.groups.some(g => g.workerIds.includes(worker.id));
+                      const isInJob = planning.jobs.find(j => j.id === reinforcementModal.jobId)?.assignedWorkerIds.includes(worker.id);
                       const isSelected = selectedWorkers.includes(worker.id);
-                      
+
                       return (
                         <div key={worker.id} className="flex items-center justify-between p-3 hover:bg-white rounded-lg transition-colors">
-                          <span className="text-sm font-medium">{getWorkerDisplayName(worker)} ({worker.code})</span>
+                          <span className="text-sm font-medium flex items-center gap-2">
+                            {getWorkerDisplayName(worker)} ({worker.code})
+                            {isInJob && !isAlreadyAssigned && (
+                              <span className="text-[8px] font-black text-violet-700 bg-violet-100 border border-violet-200 px-1 rounded uppercase" title="Ya está en la plantilla: se añadirá como vuelta">Asignado ↩</span>
+                            )}
+                          </span>
                           <input
                             type="checkbox"
                             className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"

@@ -406,7 +406,8 @@ const unassignWorkerFromJobsInRange = async (workerId: string, startDate: string
          ...job,
          assignedWorkerIds: job.assignedWorkerIds.filter(id => id !== workerId),
          workerTimes,
-         reinforcementGroups
+         reinforcementGroups,
+         returnWorkerIds: (job.returnWorkerIds || []).filter(id => id !== workerId)
       };
       setPlanning(prev => ({ ...prev, jobs: prev.jobs.map(j => j.id === job.id ? updatedJob : j) }));
       await persistJob(updatedJob);
@@ -1901,12 +1902,23 @@ const [planningFilter, setPlanningFilter] = useState('');
     const updatedJobs: Job[] = planning.jobs.map(j => {
       let assigned = [...j.assignedWorkerIds];
       let workerTimes = { ...j.workerTimes };
-      if (sourceJobId && j.id === sourceJobId) { assigned = assigned.filter(id => id !== workerId); if (workerTimes[workerId]) delete workerTimes[workerId]; }
+      let reinforcementGroups = j.reinforcementGroups;
+      let returnWorkerIds = j.returnWorkerIds;
+      if (sourceJobId && j.id === sourceJobId) {
+        assigned = assigned.filter(id => id !== workerId);
+        if (workerTimes[workerId]) delete workerTimes[workerId];
+        // Limpiar también de grupos de refuerzo y vueltas para que no queden chips fantasma
+        reinforcementGroups = (reinforcementGroups || [])
+          .map(g => ({ ...g, workerIds: g.workerIds.filter(id => id !== workerId) }))
+          .filter(g => g.workerIds.length > 0);
+        returnWorkerIds = (returnWorkerIds || []).filter(id => id !== workerId);
+      }
       if (j.id === jobId) { assigned = [...assigned.filter(id => id !== workerId), workerId]; }
-      const newJob = { ...j, assignedWorkerIds: assigned, workerTimes };
+      const newJob = { ...j, assignedWorkerIds: assigned, workerTimes, reinforcementGroups, returnWorkerIds };
       // Solo incluir si realmente cambió
       if (JSON.stringify(j.assignedWorkerIds) !== JSON.stringify(newJob.assignedWorkerIds) ||
-          JSON.stringify(j.workerTimes) !== JSON.stringify(newJob.workerTimes)) {
+          JSON.stringify(j.workerTimes) !== JSON.stringify(newJob.workerTimes) ||
+          JSON.stringify(j.reinforcementGroups) !== JSON.stringify(newJob.reinforcementGroups)) {
         return newJob;
       }
       return j; // No cambió, retornar original
@@ -1914,7 +1926,8 @@ const [planningFilter, setPlanningFilter] = useState('');
       // Solo guardar los que realmente cambiaron
       const original = planning.jobs.find(orig => orig.id === j.id);
       return JSON.stringify(original?.assignedWorkerIds) !== JSON.stringify(j.assignedWorkerIds) ||
-             JSON.stringify(original?.workerTimes) !== JSON.stringify(j.workerTimes);
+             JSON.stringify(original?.workerTimes) !== JSON.stringify(j.workerTimes) ||
+             JSON.stringify(original?.reinforcementGroups) !== JSON.stringify(j.reinforcementGroups);
     });
     const targetJob = updatedJobs.find(j => j.id === jobId);
     const sourceJob = sourceJobId ? updatedJobs.find(j => j.id === sourceJobId) : null;
@@ -1957,7 +1970,7 @@ const [planningFilter, setPlanningFilter] = useState('');
     const reinforcementGroups = (job.reinforcementGroups || [])
       .map(g => ({ ...g, workerIds: g.workerIds.filter(id => id !== workerId) }))
       .filter(g => g.workerIds.length > 0);
-    const updatedJob = { ...job, assignedWorkerIds: job.assignedWorkerIds.filter(id => id !== workerId), workerTimes, reinforcementGroups };
+    const updatedJob = { ...job, assignedWorkerIds: job.assignedWorkerIds.filter(id => id !== workerId), workerTimes, reinforcementGroups, returnWorkerIds: (job.returnWorkerIds || []).filter(id => id !== workerId) };
     await persistJob(updatedJob);
     if (worker) {
       showNotification(`${worker.name} eliminado de la tarea`, "info");
@@ -1975,44 +1988,38 @@ const [planningFilter, setPlanningFilter] = useState('');
     const job = planning.jobs.find(j => j.id === jobId);
     if (!job) return;
     
-    const reinforcementWorkerIds = groups.flatMap(group => group.workerIds);
-    const newWorkerTimes: Record<string, string> = {};
-    groups.forEach(group => { 
-      group.workerIds.forEach(workerId => { 
-        newWorkerTimes[workerId] = group.startTime; 
-      }); 
-    });
-    
-    // CORRECCIÓN: Mantener solo workerTimes de operarios principales y refuerzos activos
-    const mainWorkerTimes: Record<string, string> = {};
-    job.assignedWorkerIds.forEach(workerId => {
-      // Si no está en refuerzo, mantener hora principal
-      if (!reinforcementWorkerIds.includes(workerId)) {
-        mainWorkerTimes[workerId] = job.workerTimes?.[workerId] || job.startTime;
-      }
-    });
-    
-    // Combinar workerTimes principales + de refuerzo
-    const finalWorkerTimes = { ...mainWorkerTimes, ...newWorkerTimes };
-    
-    // Operarios principales = los asignados que no están ni en los grupos
-    // antiguos ni en los nuevos (los refuerzos eliminados se desasignan)
-    const previousReinforcementIds = (job.reinforcementGroups || []).flatMap(g => g.workerIds);
-    const mainWorkerIds = job.assignedWorkerIds.filter(id =>
-      !reinforcementWorkerIds.includes(id) && !previousReinforcementIds.includes(id)
+    // Miembros de grupos antiguos que NO eran "vuelta" (refuerzos puros)
+    const previousPureIds = new Set(
+      (job.reinforcementGroups || [])
+        .flatMap(g => g.workerIds)
+        .filter(id => !(job.returnWorkerIds || []).includes(id))
     );
-    
-    // CORRECCIÓN: Limpiar workerTimes de operarios eliminados
+    // Plantilla principal = asignados que no eran refuerzos puros
+    const mainWorkerIds = job.assignedWorkerIds.filter(id => !previousPureIds.has(id));
+
+    const newMemberIds = groups.flatMap(group => group.workerIds);
+    // "Vuelta": operarios de la plantilla que además entran en un grupo
+    const returnWorkerIds = newMemberIds.filter(id => mainWorkerIds.includes(id));
+    // Refuerzos puros: miembros de grupos que no estaban en la plantilla.
+    // Si salen de todos los grupos quedan desasignados (no están en la plantilla).
+    const pureIds = newMemberIds.filter(id => !mainWorkerIds.includes(id));
+
     const cleanedWorkerTimes: Record<string, string> = {};
-    [...mainWorkerIds, ...reinforcementWorkerIds].forEach(workerId => {
-      cleanedWorkerTimes[workerId] = finalWorkerTimes[workerId] || job.startTime;
+    mainWorkerIds.forEach(workerId => {
+      // Los de "vuelta" conservan su hora principal
+      cleanedWorkerTimes[workerId] = job.workerTimes?.[workerId] || job.startTime;
     });
-    
-    const updatedJob = { 
-      ...job, 
-      reinforcementGroups: groups, 
-      workerTimes: cleanedWorkerTimes, 
-      assignedWorkerIds: [...mainWorkerIds, ...reinforcementWorkerIds] 
+    pureIds.forEach(workerId => {
+      const group = groups.find(g => g.workerIds.includes(workerId));
+      cleanedWorkerTimes[workerId] = group?.startTime || job.startTime;
+    });
+
+    const updatedJob = {
+      ...job,
+      reinforcementGroups: groups,
+      workerTimes: cleanedWorkerTimes,
+      assignedWorkerIds: [...mainWorkerIds, ...pureIds],
+      returnWorkerIds
     };
     
     // Usar saveJob en lugar de persistJob para actualizar estado local
@@ -2155,6 +2162,7 @@ const [planningFilter, setPlanningFilter] = useState('');
       ref: keepDeliveryNoteOnDuplicate ? (duplicatingJob.ref || '') : '', // Control explícito del ref
       deliveryNote: keepDeliveryNoteOnDuplicate ? (duplicatingJob.deliveryNote || '') : '', // Control explícito del deliveryNote
       reinforcementGroups: [], // 🛡️ FORZAR: Siempre vacío en duplicación
+      returnWorkerIds: [], // 🛡️ FORZAR: Siempre vacío en duplicación
       workerTimes: {}, // 🛡️ FORZAR: Siempre vacío en duplicación
       isVerified: false // La copia para otra fecha debe reverificarse
     };

@@ -349,6 +349,15 @@ const CompactPlanningView: React.FC<CompactPlanningViewProps> = ({ planning }) =
                                              if (!groupedWorkerIds[time]) groupedWorkerIds[time] = [];
                                              groupedWorkerIds[time].push(wid);
                                          });
+                                         // Operarios de "vuelta": aparecen además en la franja de su grupo
+                                         const returnChipKeys = new Set<string>();
+                                         (job.returnWorkerIds || []).forEach(wid => {
+                                             const returnGroup = (job.reinforcementGroups || []).find(g => g.workerIds.includes(wid));
+                                             if (!returnGroup) return;
+                                             if (!groupedWorkerIds[returnGroup.startTime]) groupedWorkerIds[returnGroup.startTime] = [];
+                                             if (!groupedWorkerIds[returnGroup.startTime].includes(wid)) groupedWorkerIds[returnGroup.startTime].push(wid);
+                                             returnChipKeys.add(`${returnGroup.startTime}|${wid}`);
+                                         });
 
                                          const sortedTimes = Object.keys(groupedWorkerIds).sort();
                                          const elements = [];
@@ -388,14 +397,18 @@ const CompactPlanningView: React.FC<CompactPlanningViewProps> = ({ planning }) =
                                                      codeColorClass = 'text-red-600';
                                                  }
 
-                                                 // Fondo: Verde si NO es la primera tarea, blanco por defecto
+                                                 // Fondo: Verde si NO es la primera tarea, blanco por defecto, violeta si es "vuelta"
+                                                 const isReturnChip = returnChipKeys.has(`${timeGroup}|${wid}`);
                                                  let bgClass = 'bg-white border-slate-200';
-                                                 if (!isFirstJob) {
+                                                 if (isReturnChip) {
+                                                     bgClass = 'bg-violet-100 border-violet-300 border-dashed';
+                                                 } else if (!isFirstJob) {
                                                      bgClass = 'bg-green-100 border-green-200';
                                                  }
 
                                                  elements.push(
-                                                     <div key={wid} className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase whitespace-nowrap ${bgClass}`} title={w.role}>
+                                                     <div key={`${timeGroup}-${wid}`} className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase whitespace-nowrap ${bgClass}`} title={isReturnChip ? `Vuelve a las ${timeGroup}` : w.role}>
+                                                         {isReturnChip && <span className="text-violet-500">↩</span>}
                                                          <span className={`font-black ${codeColorClass}`}>{w.code}</span>
                                                          <span className="truncate max-w-[80px] text-slate-900">{w.apodo || w.name.split(' ')[0]}</span>
                                                      </div>
