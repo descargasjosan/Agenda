@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { 
-  CalendarIcon, Users, Building2, Car, HeartPulse, Settings, Download, Upload, Cloud, CloudOff, AlertCircle, CheckCircle2, X, ChevronLeft, ChevronRight, CalendarDays, Search, Plus, Trash2, Edit2, Copy, FileText, Loader2, LayoutGrid, Table, ListTodo, Bell, MessageSquare, Send, Filter, ArrowRight, Clock, User, Mail, Phone, MapPin, Briefcase, Star, TrendingUp, Activity, DownloadCloud, Database, RotateCcw, BarChart3, MessageCircle, Calendar, CheckCircle, XCircle, GraduationCap, FileSpreadsheet, ChevronDown, Sparkles, ClipboardList, Hash, Save, StickyNote, Fuel, AlertTriangle, RefreshCw, Camera, Lock, LockOpen 
+  CalendarIcon, Users, Building2, Car, HeartPulse, Settings, Download, Upload, Cloud, CloudOff, AlertCircle, CheckCircle2, X, ChevronLeft, ChevronRight, CalendarDays, Search, Plus, Trash2, Edit2, Copy, FileText, Loader2, LayoutGrid, Table, ListTodo, Bell, MessageSquare, Send, Filter, ArrowRight, Clock, User, Mail, Phone, MapPin, Briefcase, Star, TrendingUp, Activity, DownloadCloud, Database, RotateCcw, BarChart3, MessageCircle, Calendar, CheckCircle, XCircle, GraduationCap, FileSpreadsheet, ChevronDown, Sparkles, ClipboardList, Hash, Save, StickyNote, Fuel, AlertTriangle, RefreshCw, Camera, Lock, LockOpen, ChevronsLeft, ChevronsRight 
 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useSupabaseData } from './hooks/useSupabaseData';
@@ -94,6 +94,12 @@ const SimpleCalendarSelector: React.FC<SimpleCalendarSelectorProps> = ({ current
     );
   }
 
+  // Rellenar hasta 42 celdas (6 semanas) para que el modal tenga siempre
+  // la misma altura y las flechas de navegacion no cambien de posicion
+  for (let i = 1; dayElements.length < 42; i++) {
+    dayElements.push(<div key={`next-${i}`} className="h-10 flex items-center justify-center text-slate-200 text-[10px] font-bold">{i}</div>);
+  }
+
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl animate-in zoom-in-95 border border-slate-200" onClick={e => e.stopPropagation()}>
@@ -102,9 +108,15 @@ const SimpleCalendarSelector: React.FC<SimpleCalendarSelectorProps> = ({ current
              <button onClick={onClose} className="p-1 hover:bg-slate-100 rounded-lg transition-colors"><X className="w-4 h-4 text-slate-400" /></button>
          </div>
          <div className="flex justify-between items-center mb-4 px-2">
-            <button onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1))} className="p-1 hover:bg-slate-100 rounded-lg"><ChevronLeft className="w-4 h-4 text-slate-500" /></button>
+            <div className="flex items-center gap-0.5">
+               <button onClick={() => setViewDate(new Date(viewDate.getFullYear() - 1, viewDate.getMonth(), 1))} className="p-1 hover:bg-slate-100 rounded-lg" title="Año anterior"><ChevronsLeft className="w-4 h-4 text-slate-500" /></button>
+               <button onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1))} className="p-1 hover:bg-slate-100 rounded-lg" title="Mes anterior"><ChevronLeft className="w-4 h-4 text-slate-500" /></button>
+            </div>
             <span className="font-black capitalize text-slate-900 text-sm">{viewDate.toLocaleString('es-ES', { month: 'long', year: 'numeric' })}</span>
-            <button onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1))} className="p-1 hover:bg-slate-100 rounded-lg"><ChevronRight className="w-4 h-4 text-slate-500" /></button>
+            <div className="flex items-center gap-0.5">
+               <button onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1))} className="p-1 hover:bg-slate-100 rounded-lg" title="Mes siguiente"><ChevronRight className="w-4 h-4 text-slate-500" /></button>
+               <button onClick={() => setViewDate(new Date(viewDate.getFullYear() + 1, viewDate.getMonth(), 1))} className="p-1 hover:bg-slate-100 rounded-lg" title="Año siguiente"><ChevronsRight className="w-4 h-4 text-slate-500" /></button>
+            </div>
          </div>
          <div className="grid grid-cols-7 gap-1 text-center mb-2">
             {['L','M','X','J','V','S','D'].map(d => <span key={d} className="text-[9px] font-black text-slate-400 uppercase">{d}</span>)}
