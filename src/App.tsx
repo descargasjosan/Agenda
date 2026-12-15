@@ -391,35 +391,30 @@ const isAdvancePaid = (workerId: string): boolean => {
    return advanceControl?.value === 'ADV-PAID';
 };
 
-// Cuotas de anticipo pendientes (celdas naranjas) de TODOS los meses
+// Cuotas de anticipo pendientes de descontar (naranjas solicitadas + verdes ingresadas)
+// Solo a partir de diciembre 2026 — noviembre 2026 y anteriores no se tocan
 const getWorkerPendingAdvanceCells = (workerId: string) =>
    planning.workerControls
-      .filter(c => c.worker_id === workerId && c.value === 'ADV' && c.id.includes('-advance') && c.advance)
+      .filter(c => c.worker_id === workerId && c.month >= '2026-12' && (c.value === 'ADV' || c.value === 'ADV-PAID') && c.id.includes('-advance') && c.advance)
       .sort((a, b) => a.month.localeCompare(b.month))
-      .map(c => ({ month: c.month, amount: parseInt(c.advance || '0', 10) || 0 }));
+      .map(c => ({ month: c.month, amount: parseInt(c.advance || '0', 10) || 0, paid: c.value === 'ADV-PAID' }));
 
-// Meses con anticipo ya descontado (celdas verdes)
-const getWorkerPaidAdvanceMonths = (workerId: string) =>
-   planning.workerControls
-      .filter(c => c.worker_id === workerId && c.value === 'ADV-PAID')
-      .map(c => c.month);
-
-// Guarda el plan de anticipos: reescribe las cuotas pendientes y el historial de préstamos
+// Guarda el plan de anticipos: reescribe las cuotas de dic-2026+ y el historial de préstamos.
+// Cada mes reescrito conserva el color que tenía (verde sigue verde, naranja sigue naranja)
 const handleSaveAdvancePlan = async (workerId: string, schedule: { month: string; amount: number }[], loans: { id: string; date: string; amount: number; note?: string }[]) => {
    const worker = planning.workers.find(w => w.id === workerId);
    if (!worker) return;
-   // Borrar cuotas pendientes de todos los meses (las pagadas no se tocan)
-   const unpaidCells = planning.workerControls.filter(c => c.worker_id === workerId && c.value === 'ADV' && c.id.includes('-advance'));
-   for (const c of unpaidCells) await deleteWorkerControl(c.id);
-   // Escribir las nuevas cuotas
-   const paidSet = new Set(getWorkerPaidAdvanceMonths(workerId));
+   const existingCells = planning.workerControls.filter(c => c.worker_id === workerId && c.month >= '2026-12' && c.id.includes('-advance'));
+   const prevPaid = new Map(existingCells.map(c => [c.month, c.value === 'ADV-PAID']));
+   for (const c of existingCells) await deleteWorkerControl(c.id);
+   // Escribir las nuevas cuotas (nunca en meses anteriores a dic-2026)
    for (const inst of schedule) {
-      if (paidSet.has(inst.month) || inst.amount <= 0) continue;
+      if (inst.month < '2026-12' || inst.amount <= 0) continue;
       await saveWorkerControl({
          id: `${workerId}-${inst.month}-advance`,
          worker_id: workerId,
          date: `${inst.month}-99`,
-         value: 'ADV',
+         value: prevPaid.get(inst.month) ? 'ADV-PAID' : 'ADV',
          month: inst.month,
          advance: String(inst.amount)
       });
@@ -8404,7 +8399,6 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
           <AdvanceManagerModal
             worker={advanceWorker}
             pendingCells={getWorkerPendingAdvanceCells(advanceWorker.id)}
-            paidMonths={getWorkerPaidAdvanceMonths(advanceWorker.id)}
             defaultStartMonth={selectedMonth}
             onSave={(schedule, loans) => handleSaveAdvancePlan(advanceWorker.id, schedule, loans)}
             onClose={() => setAdvanceManagerWorkerId(null)}
