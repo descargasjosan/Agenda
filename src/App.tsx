@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { 
-  CalendarIcon, Users, Building2, Car, HeartPulse, Settings, Download, Upload, Cloud, CloudOff, AlertCircle, CheckCircle2, X, ChevronLeft, ChevronRight, CalendarDays, Search, Plus, Trash2, Edit2, Copy, FileText, Loader2, LayoutGrid, Table, ListTodo, Bell, MessageSquare, Send, Filter, ArrowRight, Clock, User, Mail, Phone, MapPin, Briefcase, Star, TrendingUp, Activity, DownloadCloud, Database, RotateCcw, BarChart3, MessageCircle, Calendar, CheckCircle, XCircle, GraduationCap, FileSpreadsheet, ChevronDown, Sparkles, ClipboardList, Hash, Save, StickyNote, Fuel, AlertTriangle, RefreshCw, Camera, Lock, LockOpen, ChevronsLeft, ChevronsRight 
+  CalendarIcon, Users, Building2, Car, HeartPulse, Settings, Download, Upload, Cloud, CloudOff, AlertCircle, CheckCircle2, X, ChevronLeft, ChevronRight, CalendarDays, Search, Plus, Trash2, Edit2, Copy, FileText, Loader2, LayoutGrid, Table, ListTodo, Bell, MessageSquare, Send, Filter, ArrowRight, Clock, User, Mail, Phone, MapPin, Briefcase, Star, TrendingUp, Activity, DownloadCloud, Database, RotateCcw, BarChart3, MessageCircle, Calendar, CheckCircle, XCircle, GraduationCap, FileSpreadsheet, ChevronDown, Sparkles, ClipboardList, Hash, Save, StickyNote, Fuel, AlertTriangle, RefreshCw, Camera, Lock, LockOpen, ChevronsLeft, ChevronsRight, Wallet 
 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useSupabaseData } from './hooks/useSupabaseData';
@@ -10,6 +10,7 @@ import WorkerSidebar from './components/WorkerSidebar';
 import PlanningBoard from './components/PlanningBoard';
 import StatisticsPanel from './components/StatisticsPanel';
 import CompactPlanningView from './components/CompactPlanningView';
+import AdvanceManagerModal from './components/AdvanceManagerModal';
 import FleetManager from './components/FleetManager';
 import { PlanningState, Worker, Client, Job, Holiday, Vehicle, FuelRecord, DailyNote, MedicalCourse, Course, StandardTask, VehicleAssignment, ContractType, WorkerStatus, WorkerStatusRecord, ViewType, JobType, NoteType, WorkerControlData, WorkerControl, WorkerDocument, TerminationReason, TerminationNotificationStatus } from './lib/types';
 import { formatDateDMY, isHoliday, isWorkingDay, getPreviousWorkingDay, toLocalISODate, getWorkerDisplayName, getCurrentWorkerStatus, getCurrentWorkerStatusForDate, getNextStatusChange, addOrUpdateStatusRecord, removeStatusRecord, mergeContiguousStatusRecords, validateAssignment, getWorkerSSFormat } from './lib/utils';
@@ -382,12 +383,50 @@ const markAdvanceAsUnpaid = async (workerId: string) => {
 // Función para verificar si el anticipo está pagado
 const isAdvancePaid = (workerId: string): boolean => {
    const advanceId = `${workerId}-${selectedMonth}-advance`;
-   const advanceControl = planning.workerControls.find(c => 
-      c.worker_id === workerId && 
-      c.month === selectedMonth && 
+   const advanceControl = planning.workerControls.find(c =>
+      c.worker_id === workerId &&
+      c.month === selectedMonth &&
       c.date === `${selectedMonth}-99`
    );
    return advanceControl?.value === 'ADV-PAID';
+};
+
+// Cuotas de anticipo pendientes (celdas naranjas) de TODOS los meses
+const getWorkerPendingAdvanceCells = (workerId: string) =>
+   planning.workerControls
+      .filter(c => c.worker_id === workerId && c.value === 'ADV' && c.id.includes('-advance') && c.advance)
+      .sort((a, b) => a.month.localeCompare(b.month))
+      .map(c => ({ month: c.month, amount: parseInt(c.advance || '0', 10) || 0 }));
+
+// Meses con anticipo ya descontado (celdas verdes)
+const getWorkerPaidAdvanceMonths = (workerId: string) =>
+   planning.workerControls
+      .filter(c => c.worker_id === workerId && c.value === 'ADV-PAID')
+      .map(c => c.month);
+
+// Guarda el plan de anticipos: reescribe las cuotas pendientes y el historial de préstamos
+const handleSaveAdvancePlan = async (workerId: string, schedule: { month: string; amount: number }[], loans: { id: string; date: string; amount: number; note?: string }[]) => {
+   const worker = planning.workers.find(w => w.id === workerId);
+   if (!worker) return;
+   // Borrar cuotas pendientes de todos los meses (las pagadas no se tocan)
+   const unpaidCells = planning.workerControls.filter(c => c.worker_id === workerId && c.value === 'ADV' && c.id.includes('-advance'));
+   for (const c of unpaidCells) await deleteWorkerControl(c.id);
+   // Escribir las nuevas cuotas
+   const paidSet = new Set(getWorkerPaidAdvanceMonths(workerId));
+   for (const inst of schedule) {
+      if (paidSet.has(inst.month) || inst.amount <= 0) continue;
+      await saveWorkerControl({
+         id: `${workerId}-${inst.month}-advance`,
+         worker_id: workerId,
+         date: `${inst.month}-99`,
+         value: 'ADV',
+         month: inst.month,
+         advance: String(inst.amount)
+      });
+   }
+   await persistWorker({ ...worker, advanceLoans: loans });
+   setAdvanceManagerWorkerId(null);
+   showNotification('Plan de anticipos actualizado', 'success');
 };
 
 // Quita al operario de las tareas de un rango de fechas: limpia
@@ -1305,6 +1344,7 @@ const [planningFilter, setPlanningFilter] = useState('');
   const [vacationRequests, setVacationRequests] = useState<any[]>([]);
   const [showVacationRequests, setShowVacationRequests] = useState(false);
   const [showHolidaysModal, setShowHolidaysModal] = useState(false);
+  const [advanceManagerWorkerId, setAdvanceManagerWorkerId] = useState<string | null>(null);
   const [newHolidayDate, setNewHolidayDate] = useState('');
   const [newHolidayName, setNewHolidayName] = useState('');
   const [resolvingRequestId, setResolvingRequestId] = useState<string | null>(null);
@@ -6636,6 +6676,17 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                                                 return '€';
                                              })()}
                                           </button>
+                                          {/* Gestor de anticipos (reparto en meses) */}
+                                          <button
+                                             onClick={() => setAdvanceManagerWorkerId(worker.id)}
+                                             className="p-0.5 text-[8px] font-bold bg-violet-100 text-violet-600 rounded hover:bg-violet-200 transition-colors"
+                                             title={(() => {
+                                                const pending = getWorkerPendingAdvanceCells(worker.id).reduce((s, c) => s + c.amount, 0);
+                                                return pending > 0 ? `Pendiente total: ${pending}€ · Gestionar anticipos` : 'Gestionar anticipos';
+                                             })()}
+                                          >
+                                             <Wallet className="w-2.5 h-2.5" />
+                                          </button>
                                        </div>
                                     </td>
                                     {/* Columna Salario Bruto */}
@@ -8343,6 +8394,21 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
 
           </div>
         </div>
+        );
+      })()}
+
+      {advanceManagerWorkerId && (() => {
+        const advanceWorker = planning.workers.find(x => x.id === advanceManagerWorkerId);
+        if (!advanceWorker) return null;
+        return (
+          <AdvanceManagerModal
+            worker={advanceWorker}
+            pendingCells={getWorkerPendingAdvanceCells(advanceWorker.id)}
+            paidMonths={getWorkerPaidAdvanceMonths(advanceWorker.id)}
+            defaultStartMonth={selectedMonth}
+            onSave={(schedule, loans) => handleSaveAdvancePlan(advanceWorker.id, schedule, loans)}
+            onClose={() => setAdvanceManagerWorkerId(null)}
+          />
         );
       })()}
 

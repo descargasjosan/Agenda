@@ -160,6 +160,7 @@ export interface Worker {
   bankAccount?: string; // IBAN / cuenta bancaria
   portalPin?: string;   // PIN de acceso al portal del operario
   isTeamLead?: boolean; // Jefe de equipo: ve las horas de todos los operarios en el portal
+  advanceLoans?: { id: string; date: string; amount: number; note?: string }[]; // Historial de anticipos prestados
   role: string;
   status: WorkerStatus;
   statusStartDate?: string;
