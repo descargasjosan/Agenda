@@ -1372,7 +1372,8 @@ function BottomNav({
   showClock,
   hideVacations,
   hideFuel,
-  hideTeam
+  hideTeam,
+  hideLocations
 }: {
   activeTab: PortalTab;
   onChange: (tab: PortalTab) => void;
@@ -1380,6 +1381,7 @@ function BottomNav({
   hideVacations?: boolean;
   hideFuel?: boolean;
   hideTeam?: boolean;
+  hideLocations?: boolean;
 }) {
   const allTabs = [
     { id: 'clock', label: 'Fichar', icon: Timer, color: 'rose' },
@@ -1393,7 +1395,8 @@ function BottomNav({
   const tabs = (showClock ? allTabs : allTabs.filter(t => t.id !== 'clock'))
     .filter(t => !(hideVacations && t.id === 'vacations'))
     .filter(t => !(hideFuel && t.id === 'fuel'))
-    .filter(t => !(hideTeam && t.id === 'team'));
+    .filter(t => !(hideTeam && t.id === 'team'))
+    .filter(t => !(hideLocations && t.id === 'locations'));
 
   const colorMap: Record<typeof tabs[number]['color'], { active: string; inactive: string; activeIcon: string; inactiveIcon: string }> = {
     rose: { active: 'bg-rose-600 text-white shadow-md shadow-rose-200', inactive: 'text-rose-600 hover:bg-rose-50', activeIcon: 'text-white', inactiveIcon: 'text-rose-500' },
@@ -1541,8 +1544,10 @@ export default function App() {
   const hideFuel = !summary.worker.hasVehicle;
   // Solo jefes de equipo ven las horas de todos los operarios
   const hideTeam = !summary.worker.isTeamLead;
+  // Las sedes solo interesan a quien se desplaza en coche
+  const hideLocations = !summary.worker.hasVehicle;
   const requestedTab = canClock ? activeTab : 'hours';
-  const tab = (hideVacations && requestedTab === 'vacations') || (hideFuel && requestedTab === 'fuel') || (hideTeam && requestedTab === 'team')
+  const tab = (hideVacations && requestedTab === 'vacations') || (hideFuel && requestedTab === 'fuel') || (hideTeam && requestedTab === 'team') || (hideLocations && requestedTab === 'locations')
     ? 'hours' : requestedTab;
 
   return (
@@ -1572,7 +1577,7 @@ export default function App() {
       {tab === 'locations' && (
         <LocationsView dni={dni} pin={pin} worker={summary.worker} onLogout={handleLogout} />
       )}
-      <BottomNav activeTab={tab} onChange={setActiveTab} showClock={canClock} hideVacations={hideVacations} hideFuel={hideFuel} hideTeam={hideTeam} />
+      <BottomNav activeTab={tab} onChange={setActiveTab} showClock={canClock} hideVacations={hideVacations} hideFuel={hideFuel} hideTeam={hideTeam} hideLocations={hideLocations} />
     </div>
   );
 }
