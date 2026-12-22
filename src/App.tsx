@@ -424,6 +424,28 @@ const handleSaveAdvancePlan = async (workerId: string, schedule: { month: string
    showNotification('Plan de anticipos actualizado', 'success');
 };
 
+// Mapa id -> control para consultar marcas (markedAt/markedBy) en O(1) por celda
+const controlMarkMap = useMemo(() => {
+   const m = new Map<string, WorkerControl>();
+   for (const c of planning.workerControls) if (c.markedAt) m.set(c.id, c);
+   return m;
+}, [planning.workerControls]);
+
+// Texto "Marcado: fecha por usuario" para el tooltip de una celda del grid
+const getCellMarkTitle = (worker: Worker, day: number, cellValue: string): string | undefined => {
+   if (!cellValue) return undefined;
+   const dateStr = `${selectedMonth}-${String(day).padStart(2, '0')}`;
+   const fmt = (iso: string) => new Date(iso).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+   // Letras de estado: la marca vive en el statusRecord que cubre el día
+   if (['V', 'B', 'P', 'D', 'F', 'R', 'N'].includes(cellValue)) {
+      const rec = (worker.statusRecords || []).find(r => r.startDate <= dateStr && (r.endDate || '9999-12-31') >= dateStr && r.createdAt);
+      if (rec?.createdAt) return `Marcado: ${fmt(rec.createdAt)}${rec.createdBy ? ` por ${rec.createdBy}` : ''}`;
+   }
+   const ctl = controlMarkMap.get(`${worker.id}-${dateStr}`);
+   if (ctl?.markedAt) return `Marcado: ${fmt(ctl.markedAt)}${ctl.markedBy ? ` por ${ctl.markedBy}` : ''}`;
+   return undefined;
+};
+
 // Quita al operario de las tareas de un rango de fechas: limpia
 // assignedWorkerIds, grupos de refuerzo y workerTimes. Devuelve nº de tareas.
 const unassignWorkerFromJobsInRange = async (workerId: string, startDate: string, endDate: string) => {
@@ -705,7 +727,7 @@ const syncToStatusRecords = useCallback(async (workerId: string, day: number, va
          // Paso 4: crear rangos contiguos y añadirlos
          const ranges = createContiguousRanges(sameStatusDays, year, month);
          ranges.forEach(range => {
-            updatedWorker = addOrUpdateStatusRecord(updatedWorker, statusType!, range.start, range.end, planning.customHolidays);
+            updatedWorker = addOrUpdateStatusRecord(updatedWorker, statusType!, range.start, range.end, planning.customHolidays, { createdBy: session?.user?.email });
          });
 
          const currentStatus = getCurrentWorkerStatus(updatedWorker);
@@ -1207,7 +1229,7 @@ const resolveVacationRequest = async (request: any, approve: boolean) => {
       if (approve) {
          const worker = planning.workers.find(w => w.id === request.worker_id);
          if (!worker) { showNotification('Operario no encontrado', 'error'); return; }
-         const updatedWorker = addOrUpdateStatusRecord(worker, WorkerStatus.VACACIONES, request.start_date, request.end_date, planning.customHolidays);
+         const updatedWorker = addOrUpdateStatusRecord(worker, WorkerStatus.VACACIONES, request.start_date, request.end_date, planning.customHolidays, { createdBy: session?.user?.email });
          await persistWorker(updatedWorker);
          const { error } = await supabase
             .from('vacation_requests')
@@ -3167,7 +3189,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
       
       // Usar los valores del formulario
       try {
-        const updatedWorker = addOrUpdateStatusRecord(editingWorker, status, startDate, endDate, planning.customHolidays);
+        const updatedWorker = addOrUpdateStatusRecord(editingWorker, status, startDate, endDate, planning.customHolidays, { createdBy: session?.user?.email });
         const currentStatus = getCurrentWorkerStatus(updatedWorker);
         const finalWorker = { ...updatedWorker, status: currentStatus.status, statusStartDate: currentStatus.startDate, statusEndDate: currentStatus.endDate };
         setEditingWorker(finalWorker);
@@ -3198,7 +3220,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
     
     
     try {
-      const updatedWorker = addOrUpdateStatusRecord(editingWorker, editingStatusRecord.status, editingStatusRecord.startDate, editingStatusRecord.endDate, planning.customHolidays);
+      const updatedWorker = addOrUpdateStatusRecord(editingWorker, editingStatusRecord.status, editingStatusRecord.startDate, editingStatusRecord.endDate, planning.customHolidays, { createdBy: session?.user?.email });
       const currentStatus = getCurrentWorkerStatus(updatedWorker);
       const finalWorker = { ...updatedWorker, status: currentStatus.status, statusStartDate: currentStatus.startDate, statusEndDate: currentStatus.endDate };
       setEditingWorker(finalWorker);
@@ -6459,8 +6481,9 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                                           const isNonWorkingDay = isWeekend || isHolidayDay;
                                           
                                           return (
-                                             <td 
-                                                key={day} 
+                                             <td
+                                                key={day}
+                                                title={getCellMarkTitle(worker, day, cellValue)}
                                                 className={`p-1 text-center cursor-pointer hover:bg-blue-50 transition-colors border-r border-slate-200 ${
                                                    isHolidayDay ? 'bg-red-50' : 
                                                    isWeekend ? 'bg-slate-100' : 
@@ -8133,7 +8156,14 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                           </td>
                           <td className="py-2 px-2 font-medium text-slate-600">{formatDateDMY(record.startDate)}</td>
                           <td className="py-2 px-2 font-medium text-slate-600">{formatDateDMY(record.endDate)}</td>
-                          <td className="py-2 px-2 font-black text-slate-700">{record.totalDays} días</td>
+                          <td className="py-2 px-2 font-black text-slate-700">
+                            {record.totalDays} días
+                            {record.createdAt && (
+                              <div className="text-[8px] font-bold text-slate-400 mt-0.5" title={record.updatedAt && record.updatedAt !== record.createdAt ? `Última edición: ${new Date(record.updatedAt).toLocaleString('es-ES')}${record.updatedBy ? ` por ${record.updatedBy}` : ''}` : undefined}>
+                                {new Date(record.createdAt).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{record.createdBy ? ` · ${record.createdBy.split('@')[0]}` : ''}
+                              </div>
+                            )}
+                          </td>
                           <td className="py-2 px-2 text-center">
                             <div className="flex gap-1 justify-center">
                               <button

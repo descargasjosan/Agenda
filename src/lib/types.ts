@@ -70,6 +70,8 @@ export interface WorkerControl {
   notes?: string;    // Opcional
   advance?: string;  // Anticipo pagado (máximo 4 cifras)
   settledUntil?: string; // 'YYYY-MM-DD' — último día cubierto por la liquidación (registros 'L')
+  markedAt?: string; // ISO — cuándo se escribió el valor por última vez
+  markedBy?: string; // email del usuario que lo escribió
 }
 
 export interface Course {
@@ -132,6 +134,10 @@ export interface WorkerStatusRecord {
   startDate: string;
   endDate: string;
   totalDays: number;
+  createdAt?: string;  // ISO — cuándo se marcó el registro
+  createdBy?: string;  // email del usuario que lo marcó
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 // --- BAJA EN LA EMPRESA ---

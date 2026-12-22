@@ -350,11 +350,12 @@ const generateId = (): string => {
 
 // Función para añadir o actualizar un registro de estado
 export const addOrUpdateStatusRecord = (
-  worker: Worker, 
-  status: WorkerStatus, 
-  startDate: string, 
+  worker: Worker,
+  status: WorkerStatus,
+  startDate: string,
   endDate: string,
-  customHolidays: Holiday[] = []
+  customHolidays: Holiday[] = [],
+  meta?: { createdBy?: string }
 ): Worker => {
   if (status === WorkerStatus.DISPONIBLE || !startDate) {
     return worker;
@@ -381,13 +382,18 @@ export const addOrUpdateStatusRecord = (
     }
   }
 
+  const nowIso = new Date().toISOString();
   const newRecord: WorkerStatusRecord = {
     id: generateId(),
     workerId: worker.id,
     status,
     startDate,
     endDate: endDate === 'IND.' ? null : endDate,
-    totalDays: calculateDaysBetween(startDate, endDate === 'IND.' ? '9999-12-31' : endDate)
+    totalDays: calculateDaysBetween(startDate, endDate === 'IND.' ? '9999-12-31' : endDate),
+    createdAt: nowIso,
+    createdBy: meta?.createdBy,
+    updatedAt: nowIso,
+    updatedBy: meta?.createdBy
   };
 
   const existingRecords = worker.statusRecords || [];
@@ -418,7 +424,12 @@ export const addOrUpdateStatusRecord = (
     }
 
     if (record.status === status) {
-      // Mismo estado: el nuevo registro lo sustituye (comportamiento anterior)
+      // Mismo estado: el nuevo registro lo sustituye, conservando la marca
+      // original mas antigua (createdAt/createdBy del registro absorbido)
+      if (record.createdAt && (!newRecord.createdAt || record.createdAt < newRecord.createdAt)) {
+        newRecord.createdAt = record.createdAt;
+        newRecord.createdBy = record.createdBy || newRecord.createdBy;
+      }
       if (!replacedSameStatus) {
         updatedRecords.push(newRecord);
         replacedSameStatus = true;
@@ -431,7 +442,9 @@ export const addOrUpdateStatusRecord = (
       updatedRecords.push({
         ...record,
         endDate: shiftDate(newStart, -1),
-        totalDays: Math.round((newStart.getTime() - existingStart.getTime()) / dayMs)
+        totalDays: Math.round((newStart.getTime() - existingStart.getTime()) / dayMs),
+        updatedAt: nowIso,
+        updatedBy: meta?.createdBy
       });
     }
     if (newEnd < existingEnd) {
@@ -440,7 +453,9 @@ export const addOrUpdateStatusRecord = (
         id: `${record.id}-s${Date.now()}`,
         startDate: shiftDate(newEnd, 1),
         endDate: record.endDate,
-        totalDays: Math.round((existingEnd.getTime() - newEnd.getTime()) / dayMs)
+        totalDays: Math.round((existingEnd.getTime() - newEnd.getTime()) / dayMs),
+        updatedAt: nowIso,
+        updatedBy: meta?.createdBy
       });
     }
     // Si el nuevo rango cubre el registro entero, no queda nada -> se descarta

@@ -752,18 +752,26 @@ if (typeof window !== 'undefined') {
   // ─── Worker Control ───────────────────────────────────────────────────
   const saveWorkerControl = useCallback(async (control: WorkerControl) => {
     console.log('🔍 [SAVE] Intentando guardar workerControl:', control);
-    
+
+    // Estampar cuándo y quién escribe el valor (auditoría ligera)
+    let markedBy: string | undefined;
+    try {
+      const { data } = await supabase.auth.getSession();
+      markedBy = data?.session?.user?.email || undefined;
+    } catch { /* sin sesión -> sin autor */ }
+    const stamped: WorkerControl = { ...control, markedAt: new Date().toISOString(), markedBy };
+
     // Actualizar estado local primero
     setPlanning((prev) => ({
       ...prev,
-      workerControls: prev.workerControls.some((c) => c.id === control.id)
-        ? prev.workerControls.map((c) => (c.id === control.id ? control : c))
-        : [...prev.workerControls, control],
+      workerControls: prev.workerControls.some((c) => c.id === stamped.id)
+        ? prev.workerControls.map((c) => (c.id === stamped.id ? stamped : c))
+        : [...prev.workerControls, stamped],
     }));
-    
+
     try {
       console.log('🔍 [SAVE] Enviando a Supabase...');
-      await upsert('worker_control_data', control.id, control);
+      await upsert('worker_control_data', stamped.id, stamped);
       console.log('✅ [SAVE] Guardado exitoso en Supabase');
     } catch (error) {
       console.error('❌ [SAVE] Error guardando en Supabase:', error);
