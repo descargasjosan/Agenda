@@ -118,3 +118,23 @@ export interface WorkerSummary {
   carryFromMonth?: string | null;
   nextMonthName?: string;
 }
+
+export interface LocationCenter {
+  centerId: string;
+  centerName: string;
+  address: string | null;
+  publicTransport: boolean;
+  transportType: string | null;
+  observations: string | null;
+}
+
+export interface ClientLocations {
+  clientId: string;
+  clientName: string;
+  centers: LocationCenter[];
+}
+
+export interface LocationsSummary {
+  success: boolean;
+  locations: ClientLocations[];
+}

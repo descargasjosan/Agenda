@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { useState, useCallback, useEffect } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, LogOut, LogIn, Clock, Wallet, PiggyBank, AlertCircle, CheckCircle2, Loader2, Fuel, Sun, Timer, Send, Info, Users, Search, ArrowDownAZ, ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
-import type { WorkerSummary, FuelSummary, FuelRecord, VacationSummary, WorkerInfo, VacationRequest, TeamSummary } from './lib/types';
+import { Calendar, ChevronLeft, ChevronRight, LogOut, LogIn, Clock, Wallet, PiggyBank, AlertCircle, CheckCircle2, Loader2, Fuel, Sun, Timer, Send, Info, Users, Search, ArrowDownAZ, ArrowDownWideNarrow, ArrowUpNarrowWide, MapPin, Navigation, TramFront } from 'lucide-react';
+import type { WorkerSummary, FuelSummary, FuelRecord, VacationSummary, WorkerInfo, VacationRequest, TeamSummary, LocationsSummary } from './lib/types';
 import ClockView from './ClockView';
 import AdminApp from './AdminApp';
 
@@ -16,6 +16,7 @@ const FUEL_API_URL = import.meta.env.VITE_API_FUEL_URL || '/api/fuel';
 const VACATIONS_API_URL = import.meta.env.VITE_API_VACATIONS_URL || '/api/vacations';
 const VACATION_REQUESTS_API_URL = import.meta.env.VITE_API_VACATION_REQUESTS_URL || '/api/vacation-requests';
 const TEAM_API_URL = import.meta.env.VITE_API_TEAM_HOURS_URL || '/api/team-hours';
+const LOCATIONS_API_URL = import.meta.env.VITE_API_LOCATIONS_URL || '/api/locations';
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -570,6 +571,185 @@ function FuelView({
             )}
           </div>
         )}
+      </main>
+    </div>
+  );
+}
+
+function LocationsView({
+  dni,
+  pin,
+  worker,
+  onLogout
+}: {
+  dni: string;
+  pin: string;
+  worker: WorkerInfo;
+  onLogout: () => void;
+}) {
+  const [data, setData] = useState<LocationsSummary | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+
+  const fetchLocations = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch(LOCATIONS_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ dni, pin })
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || result.error || 'Error al consultar ubicaciones');
+      }
+
+      setData(result as LocationsSummary);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error desconocido');
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [dni, pin]);
+
+  useEffect(() => {
+    fetchLocations();
+  }, [fetchLocations]);
+
+  const normalizedSearch = search.trim().toLowerCase();
+  const filteredClients = (data?.locations || [])
+    .map(client => ({
+      ...client,
+      centers: client.centers.filter(center => {
+        if (!normalizedSearch) return true;
+        return (
+          client.clientName.toLowerCase().includes(normalizedSearch) ||
+          center.centerName.toLowerCase().includes(normalizedSearch) ||
+          (center.address && center.address.toLowerCase().includes(normalizedSearch))
+        );
+      })
+    }))
+    .filter(client => client.centers.length > 0);
+
+  const mapsUrl = (address: string, centerName: string) =>
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address} (${centerName})`)}`;
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-24">
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-4 shadow-sm">
+        <div className="mx-auto max-w-md">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">{worker.name}</h2>
+              <p className="text-xs text-slate-500">{worker.dni}</p>
+            </div>
+            <button
+              onClick={onLogout}
+              className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200"
+            >
+              <LogOut size={16} />
+              Salir
+            </button>
+          </div>
+
+          <div className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-slate-100 p-2">
+            <MapPin size={18} className="text-teal-600" />
+            <span className="text-sm font-bold text-slate-900">Ubicaciones de sedes</span>
+          </div>
+
+          <div className="relative mt-3">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar cliente, sede o dirección…"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm font-medium text-slate-700 placeholder:text-slate-400 focus:border-teal-400 focus:outline-none"
+            />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-md px-4 pt-4">
+        {error && (
+          <div className="mb-4 flex items-center gap-2 rounded-xl bg-red-50 border border-red-100 p-3 text-xs font-semibold text-red-700">
+            <AlertCircle size={16} />
+            {error}
+          </div>
+        )}
+
+        {loading && !data && (
+          <div className="flex items-center justify-center gap-2 py-12 text-slate-500">
+            <Loader2 size={20} className="animate-spin" />
+            <span className="text-sm font-medium">Cargando ubicaciones…</span>
+          </div>
+        )}
+
+        {data && filteredClients.length === 0 && !loading && (
+          <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center">
+            <MapPin size={28} className="mx-auto text-slate-300" />
+            <p className="mt-2 text-sm font-medium text-slate-500">No hay sedes que coincidan con la búsqueda</p>
+          </div>
+        )}
+
+        <div className="space-y-4">
+          {filteredClients.map(client => (
+            <section key={client.clientId} className="rounded-2xl bg-white border border-slate-200 overflow-hidden">
+              <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200">
+                <h3 className="text-xs font-black uppercase tracking-wide text-slate-700">{client.clientName}</h3>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {client.centers.map(center => (
+                  <div key={center.centerId} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-bold text-slate-900">{center.centerName}</span>
+                          {center.publicTransport && (
+                            <span
+                              className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-1.5 py-0.5 text-[9px] font-bold text-sky-700"
+                              title={center.transportType || 'Accesible en transporte público'}
+                            >
+                              <TramFront size={10} />
+                              {center.transportType || 'T. público'}
+                            </span>
+                          )}
+                        </div>
+                        {center.address ? (
+                          <p className="mt-0.5 text-xs text-slate-500 leading-relaxed">{center.address}</p>
+                        ) : (
+                          <p className="mt-0.5 text-xs italic text-slate-400">Sin dirección registrada</p>
+                        )}
+                        {center.observations && (
+                          <p className="mt-1 text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2 py-1 inline-block">{center.observations}</p>
+                        )}
+                      </div>
+                      {center.address && (
+                        <a
+                          href={mapsUrl(center.address, center.centerName)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 flex flex-col items-center gap-1 rounded-xl bg-teal-600 px-3 py-2 text-white shadow-sm hover:bg-teal-700 active:scale-95 transition"
+                        >
+                          <Navigation size={18} />
+                          <span className="text-[9px] font-black uppercase tracking-wide">Ir</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       </main>
     </div>
   );
@@ -1184,7 +1364,7 @@ function VacationsView({
   );
 }
 
-type PortalTab = 'clock' | 'hours' | 'fuel' | 'vacations' | 'team';
+type PortalTab = 'clock' | 'hours' | 'fuel' | 'vacations' | 'team' | 'locations';
 
 function BottomNav({
   activeTab,
@@ -1206,7 +1386,8 @@ function BottomNav({
     { id: 'hours', label: 'Horas', icon: Clock, color: 'blue' },
     { id: 'fuel', label: 'Combustible', icon: Fuel, color: 'amber' },
     { id: 'vacations', label: 'Vacaciones', icon: Sun, color: 'emerald' },
-    { id: 'team', label: 'Equipo', icon: Users, color: 'violet' }
+    { id: 'team', label: 'Equipo', icon: Users, color: 'violet' },
+    { id: 'locations', label: 'Ubicaciones', icon: MapPin, color: 'teal' }
   ] as const;
 
   const tabs = (showClock ? allTabs : allTabs.filter(t => t.id !== 'clock'))
@@ -1219,7 +1400,8 @@ function BottomNav({
     blue: { active: 'bg-blue-600 text-white shadow-md shadow-blue-200', inactive: 'text-blue-600 hover:bg-blue-50', activeIcon: 'text-white', inactiveIcon: 'text-blue-500' },
     amber: { active: 'bg-amber-600 text-white shadow-md shadow-amber-200', inactive: 'text-amber-600 hover:bg-amber-50', activeIcon: 'text-white', inactiveIcon: 'text-amber-500' },
     emerald: { active: 'bg-emerald-600 text-white shadow-md shadow-emerald-200', inactive: 'text-emerald-600 hover:bg-emerald-50', activeIcon: 'text-white', inactiveIcon: 'text-emerald-500' },
-    violet: { active: 'bg-violet-600 text-white shadow-md shadow-violet-200', inactive: 'text-violet-600 hover:bg-violet-50', activeIcon: 'text-white', inactiveIcon: 'text-violet-500' }
+    violet: { active: 'bg-violet-600 text-white shadow-md shadow-violet-200', inactive: 'text-violet-600 hover:bg-violet-50', activeIcon: 'text-white', inactiveIcon: 'text-violet-500' },
+    teal: { active: 'bg-teal-600 text-white shadow-md shadow-teal-200', inactive: 'text-teal-600 hover:bg-teal-50', activeIcon: 'text-white', inactiveIcon: 'text-teal-500' }
   };
 
   return (
@@ -1386,6 +1568,9 @@ export default function App() {
       )}
       {tab === 'team' && (
         <TeamView dni={dni} pin={pin} worker={summary.worker} onLogout={handleLogout} />
+      )}
+      {tab === 'locations' && (
+        <LocationsView dni={dni} pin={pin} worker={summary.worker} onLogout={handleLogout} />
       )}
       <BottomNav activeTab={tab} onChange={setActiveTab} showClock={canClock} hideVacations={hideVacations} hideFuel={hideFuel} hideTeam={hideTeam} />
     </div>
