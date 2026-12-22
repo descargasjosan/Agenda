@@ -1384,10 +1384,10 @@ function BottomNav({
   const allTabs = [
     { id: 'clock', label: 'Fichar', icon: Timer, color: 'rose' },
     { id: 'hours', label: 'Horas', icon: Clock, color: 'blue' },
-    { id: 'fuel', label: 'Combustible', icon: Fuel, color: 'amber' },
+    { id: 'fuel', label: 'Gasoil', icon: Fuel, color: 'amber' },
     { id: 'vacations', label: 'Vacaciones', icon: Sun, color: 'emerald' },
     { id: 'team', label: 'Equipo', icon: Users, color: 'violet' },
-    { id: 'locations', label: 'Ubicaciones', icon: MapPin, color: 'teal' }
+    { id: 'locations', label: 'Sedes', icon: MapPin, color: 'teal' }
   ] as const;
 
   const tabs = (showClock ? allTabs : allTabs.filter(t => t.id !== 'clock'))
@@ -1405,8 +1405,8 @@ function BottomNav({
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200 bg-white px-4 pb-3 pt-2 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-      <div className="mx-auto flex max-w-md items-center justify-around">
+    <nav className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200 bg-white px-2 pb-3 pt-2 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+      <div className="mx-auto flex max-w-md items-stretch">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -1415,12 +1415,12 @@ function BottomNav({
             <button
               key={tab.id}
               onClick={() => onChange(tab.id)}
-              className={`flex flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs font-black transition ${
+              className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10px] font-black transition ${
                 isActive ? colors.active : colors.inactive
               }`}
             >
-              <Icon size={22} className={isActive ? colors.activeIcon : colors.inactiveIcon} />
-              <span>{tab.label}</span>
+              <Icon size={20} className={isActive ? colors.activeIcon : colors.inactiveIcon} />
+              <span className="w-full truncate text-center leading-tight">{tab.label}</span>
             </button>
           );
         })}
