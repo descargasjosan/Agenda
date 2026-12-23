@@ -1284,6 +1284,14 @@ const saveVacationConfig = async () => {
   const [unlockedPinFor, setUnlockedPinFor] = useState<string | null>(null);
   const [editingStatusRecord, setEditingStatusRecord] = useState<{id?: string, status: WorkerStatus, startDate: string, endDate: string} | null>(null);
   const [showAddRecordForm, setShowAddRecordForm] = useState(false);
+  const [fuelYearFilter, setFuelYearFilter] = useState(() => new Date().getFullYear());
+  const [statusYearFilter, setStatusYearFilter] = useState(() => new Date().getFullYear());
+  // Al abrir el modal de un operario, los filtros de año vuelven al año en curso
+  useEffect(() => {
+    const y = new Date().getFullYear();
+    setFuelYearFilter(y);
+    setStatusYearFilter(y);
+  }, [editingWorker?.id]);
   const [duplicatingJob, setDuplicatingJob] = useState<Job | null>(null);
   const [duplicationDate, setDuplicationDate] = useState<string>('');
   const [keepWorkersOnDuplicate, setKeepWorkersOnDuplicate] = useState(false);
@@ -7811,6 +7819,19 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
 
       {editingWorker && (() => {
         console.log('🎨 Renderizando modal de edición para:', editingWorker);
+        const thisYearStr = String(new Date().getFullYear());
+        const fuelYears = Array.from(new Set([thisYearStr, ...planning.fuelRecords.filter(r => r.workerId === editingWorker.id).map(r => r.date.slice(0, 4))])).sort();
+        const statusYears = Array.from(new Set([thisYearStr, ...(editingWorker.statusRecords || []).flatMap(r => {
+          const from = Number(r.startDate.slice(0, 4)), to = Number(r.endDate.slice(0, 4));
+          const ys: string[] = [];
+          for (let y = from; y <= to; y++) ys.push(String(y));
+          return ys;
+        })])).sort();
+        const visibleFuelRecords = planning.fuelRecords
+          .filter(r => r.workerId === editingWorker.id && r.date.slice(0, 4) === String(fuelYearFilter))
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        const visibleStatusRecords = (editingWorker.statusRecords || [])
+          .filter(r => r.startDate.slice(0, 4) <= String(statusYearFilter) && r.endDate.slice(0, 4) >= String(statusYearFilter));
         return (
         <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setEditingWorker(null)}>
           <div className="bg-white w-full max-w-4xl rounded-[32px] p-8 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar" onClick={e => e.stopPropagation()}>
@@ -7996,6 +8017,14 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                   <Fuel className="w-5 h-5" />
                 </div>
                 <h3 className="font-black text-amber-900 uppercase tracking-widest text-xs">Control Combustible</h3>
+                <select
+                  className="ml-auto bg-white border border-amber-200 rounded-lg px-2 py-1 text-[10px] font-black text-amber-700 focus:ring-2 focus:ring-amber-400 outline-none cursor-pointer"
+                  value={fuelYearFilter}
+                  onChange={e => setFuelYearFilter(Number(e.target.value))}
+                  title="Ver registros de otro año"
+                >
+                  {fuelYears.map(y => <option key={y} value={y}>{y}</option>)}
+                </select>
               </div>
               
               <div className="bg-white p-4 rounded-xl border border-amber-100 shadow-sm mb-4">
@@ -8008,13 +8037,10 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
               </div>
 
               <div className="space-y-2 max-h-36 overflow-y-auto custom-scrollbar">
-                 {planning.fuelRecords.filter(r => r.workerId === editingWorker.id).length === 0 ? (
-                   <p className="text-center text-[10px] text-amber-400 font-bold italic py-4">Sin registros</p>
+                 {visibleFuelRecords.length === 0 ? (
+                   <p className="text-center text-[10px] text-amber-400 font-bold italic py-4">Sin registros en {fuelYearFilter}</p>
                  ) : (
-                   planning.fuelRecords
-                     .filter(r => r.workerId === editingWorker.id)
-                     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                     .map(record => (
+                   visibleFuelRecords.map(record => (
                      <div key={record.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-amber-50 text-xs">
                         <span className="font-bold text-slate-600">{formatDateDMY(record.date)}</span>
                         <div className="flex gap-4">
@@ -8034,6 +8060,15 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                   <CalendarDays className="w-4 h-4 text-slate-400" />
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Registros de Estados</label>
                 </div>
+                <div className="flex items-center gap-2">
+                <select
+                  className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-[10px] font-black text-slate-600 focus:ring-2 focus:ring-blue-400 outline-none cursor-pointer"
+                  value={statusYearFilter}
+                  onChange={e => setStatusYearFilter(Number(e.target.value))}
+                  title="Ver registros de otro año"
+                >
+                  {statusYears.map(y => <option key={y} value={y}>{y}</option>)}
+                </select>
                 <button
                   onClick={() => {
                     const today = toLocalISODate(new Date());
@@ -8053,6 +8088,7 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                 >
                   + Añadir Registro
                 </button>
+                </div>
               </div>
 
               {showAddRecordForm && (
@@ -8137,14 +8173,14 @@ const getCorrectWorkerStatus = (worker: Worker): WorkerStatus => getCurrentWorke
                     </tr>
                   </thead>
                   <tbody>
-                    {(!editingWorker.statusRecords || editingWorker.statusRecords.length === 0) ? (
+                    {visibleStatusRecords.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="text-center py-4 text-slate-400 font-black text-[10px]">
-                          Sin registros
+                          Sin registros en {statusYearFilter}
                         </td>
                       </tr>
                     ) : (
-                      editingWorker.statusRecords.map(record => (
+                      visibleStatusRecords.map(record => (
                         <tr key={record.id} className="border-b border-slate-100 hover:bg-slate-50">
                           <td className="py-2 px-2">
                             <span className={`px-2 py-1 rounded text-[9px] font-black uppercase ${
